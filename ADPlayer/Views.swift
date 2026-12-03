@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Plain lists and buttons only - the standard iPhone controls, which VoiceOver reads best.
 
@@ -1028,6 +1029,8 @@ struct NowPlayingView: View {
                     bookControls
                 } else if model.isPhone {
                     phoneControls
+                } else if model.isAirPlay {
+                    AirPlayControls(video: model.video, book: book)
                 } else if tv.status?.book == true {
                     tvBookControls
                 } else {
@@ -1037,6 +1040,10 @@ struct NowPlayingView: View {
 
     private var statusText: String {
         if model.isPhone { return book.active ? book.statusText : phone.statusText }
+        if model.isAirPlay {
+            if book.active { return book.statusText }
+            return model.video.active ? "\(model.video.title), with AirPlay." : "Nothing is playing. Choose something to watch."
+        }
         return tv.status?.text ?? "Checking the TV…"
     }
 
@@ -1044,6 +1051,10 @@ struct NowPlayingView: View {
     private var place: (Double, Double)? {
         if model.isPhone && book.active { return book.preparing ? nil : (book.position, book.duration) }
         if model.isPhone { return phone.active && !phone.preparing ? (phone.position, phone.duration) : nil }
+        if model.isAirPlay {
+            if book.active { return book.preparing ? nil : (book.position, book.duration) }
+            return model.video.active ? (model.video.player.currentTime().seconds, model.video.runtime) : nil
+        }
         guard let s = tv.status, s.playing, let pos = s.posTicks else { return nil }
         return (pos / 10_000_000, (s.runTicks ?? 0) / 10_000_000)
     }
@@ -1051,6 +1062,7 @@ struct NowPlayingView: View {
     private func move(_ by: Double) {
         if model.isPhone && book.active { book.skip(by, quiet: true) }       // (VoiceOver reads the new place)
         else if model.isPhone { phone.skip(by, quiet: true) }
+        else if model.isAirPlay { if book.active { book.skip(by, quiet: true) } else { model.video.skip(by) } }
         else { model.tv(by < 0 ? "back30" : "fwd30") }
     }
 
@@ -1148,20 +1160,63 @@ struct NowPlayingView: View {
             }
             Button("Stop") { model.tv("stop") }
         }
-        Section {
-            Picker("Sleep timer", selection: Binding(get: { s?.sleepVal ?? "off" }, set: { model.tv("sleep:" + $0) })) {
-                ForEach(BookPlayer.sleepChoices, id: \.value) { c in
-                    Text(c.label).tag(c.value)
+        if !model.isCast {
+            Section {
+                Picker("Sleep timer", selection: Binding(get: { s?.sleepVal ?? "off" }, set: { model.tv("sleep:" + $0) })) {
+                    ForEach(BookPlayer.sleepChoices, id: \.value) { c in
+                        Text(c.label).tag(c.value)
+                    }
                 }
+            } header: {
+                Heading("Listening")
             }
-        } header: {
-            Heading("Listening")
         }
         Section {
             Button("Volume down") { model.tv("voldown") }
             Button("Volume up") { model.tv("volup") }
         } header: {
             Heading("TV volume")
+        }
+    }
+}
+
+/// AirPlay: the video (or the book) plays from this phone and goes on to the Apple TV or AirPlay TV chosen here.
+struct AirPlayControls: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var video: VideoModel
+    @ObservedObject var book: BookPlayer
+
+    var body: some View {
+        Section {
+            HStack {
+                Text("Choose the Apple TV or AirPlay TV")
+                    .accessibilityHidden(true)
+                Spacer()
+                RoutePicker(tint: .label).frame(width: 44, height: 44)
+                    .accessibilityLabel("AirPlay: choose the Apple TV or AirPlay TV")
+            }
+        } header: {
+            Heading("AirPlay")
+        }
+        if book.active {
+            Section {
+                Button(book.paused ? "Play" : "Pause") { book.togglePause() }.disabled(book.preparing)
+                Button("Back 30 seconds") { book.skip(-30) }.disabled(book.preparing)
+                Button("Forward 30 seconds") { book.skip(30) }.disabled(book.preparing)
+                if !book.chapters.isEmpty {
+                    Button("Previous chapter") { book.previousChapter() }.disabled(book.preparing)
+                    Button("Next chapter") { book.nextChapter() }.disabled(book.preparing)
+                    NavigationLink("Chapters") { ChapterList(bookID: book.bookID, bookTitle: book.title) }
+                }
+                Button("Stop") { book.stop() }
+            }
+        } else if video.active {
+            Section {
+                Button(video.paused ? "Play" : "Pause") { video.playPause() }
+                Button("Back 30 seconds") { video.skip(-30); model.say("Back 30 seconds.") }
+                Button("Forward 30 seconds") { video.skip(30); model.say("Forward 30 seconds.") }
+                Button("Stop") { video.stop(); model.showPlayer = false; model.say("Stopped.") }
+            }
         }
     }
 }

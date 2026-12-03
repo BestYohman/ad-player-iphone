@@ -14,8 +14,8 @@ targets:
       path: ADPlayer/Info.plist
       properties:
         CFBundleDisplayName: AD Player
-        CFBundleShortVersionString: "1.11.2"
-        CFBundleVersion: "11"
+        CFBundleShortVersionString: "1.12.0"
+        CFBundleVersion: "12"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -25,7 +25,8 @@ targets:
             CFBundleURLSchemes: [adplayer]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIRequiresFullScreen: true
-        NSLocalNetworkUsageDescription: AD Player connects to your media PC at home to play shows and movies with audio description, and audiobooks.
+        NSLocalNetworkUsageDescription: AD Player connects to your media PC at home to play shows and movies with audio description, and audiobooks, and finds the Chromecasts and Google TVs on the network you're on.
+        NSBonjourServices: [_googlecast._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     settings:
@@ -51,6 +52,8 @@ targets:
           - Views.swift
           - Watch.swift
           - Shortcuts.swift
+          - Cast.swift
+          - CastPlay.swift
           - Assets.xcassets
           - Info.plist
       - ADPlayerTV

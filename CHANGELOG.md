@@ -3,6 +3,13 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.12.0 - 2026-12-03
+- **Google Cast:** a Chromecast or Google TV on the network the phone is on - at home, or at someone else's house - shows up under Play on (its name, then "(Cast)"). A show or movie plays there with audio description, and an audiobook plays there too.
+  - The Cast device gets the video or book straight from the PC; the phone is its remote: play, pause, back and forward, next episode or chapter, Stop and the Cast device's own volume. Your place is saved every 30 seconds and when you pause or stop, and an episode that finishes goes on to the next one (while the app is open).
+  - The first time, the iPhone asks to find devices on the local network: allow it.
+- **AirPlay under Play on:** "AirPlay - an Apple TV or AirPlay TV" plays a show or movie (with audio description) from this phone, sent on to the Apple TV or AirPlay TV chosen with the AirPlay button in Now playing - on any network. An audiobook goes there too. The audio-only layout has its own buttons for it in Now playing.
+- Needs the PC on version 2.48.62 or newer.
+
 ## 1.11.2 - 2026-11-24
 - **Server settings:** whoever runs the AD Player Server (its admins, and the people picked in its Settings) has Server settings in Settings. It opens the server's own page inside the app - AD files, the queue, people and the settings - already signed in.
 

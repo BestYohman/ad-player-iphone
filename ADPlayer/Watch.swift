@@ -523,9 +523,10 @@ struct YouPage: View {
 
 /// The AirPlay button (plays the video on an Apple TV straight from the phone).
 struct RoutePicker: UIViewRepresentable {
+    var tint: UIColor = .white
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
-        v.tintColor = .white
+        v.tintColor = tint
         v.prioritizesVideoDevices = true
         return v
     }

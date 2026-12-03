@@ -148,6 +148,15 @@ final class AppModel: ObservableObject {
 
     private var restoring = false
     private var restoredOnce = false
+    /// The PC's own list of TVs (Play on adds the Cast devices this phone finds, and AirPlay).
+    var serverDevices: [Device] = []
+    #if !os(tvOS)
+    /// Casting: what plays, and the Cast device it plays on.
+    var cst: CastPlay?
+    var castLink: CastLink?
+    /// The Cast device chosen last time is looked for until then (it turns up a moment after the app opens).
+    var castWantUntil = Date.distantPast
+    #endif
     private var pollTask: Task<Void, Never>?
     private var tvStartedAt = Date.distantPast
     private var tvMisses = 0
@@ -350,6 +359,14 @@ final class AppModel: ObservableObject {
         return API.normalise(server).map { API(base: $0) }
     }
     var isPhone: Bool { target == AppModel.phoneID }
+    /// Plays from this phone itself, the sound sent on with AirPlay (not the PC's TV list).
+    var isLocalTarget: Bool {
+        #if os(tvOS)
+        return false
+        #else
+        return isAirPlay
+        #endif
+    }
     var targetName: String { nameOf(target) }
 
     private func nameOf(_ id: String) -> String {
@@ -482,9 +499,22 @@ final class AppModel: ObservableObject {
         guard let api = api else { return }
         do {
             let r = try await api.get("api/play/devices", as: DevicesResponse.self)
+            serverDevices = r.devices
+            #if os(tvOS)
             devices = r.devices
+            #else
+            devices = allDevices()
+            #endif
             otherDevices = r.other ?? []
             let saved = UserDefaults.standard.string(forKey: "targetName") ?? AppModel.phoneName
+            #if !os(tvOS)
+            if !restoredOnce && saved.hasSuffix(" (Cast)") && !devices.contains(where: { $0.name == saved }) {
+                castWantUntil = Date().addingTimeInterval(20)            // found a moment later: chosen then
+                restoredOnce = true
+                return
+            }
+            if isCast && cst != nil { restoredOnce = true; return }      // (casting: kept while the list catches up)
+            #endif
             if !isPhone && !devices.contains(where: { $0.id == target }) {
                 // the TV reconnected (new id) or went away: find it again by its name
                 choose(byName: saved, tellIfMissing: true)
@@ -502,7 +532,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func choose(byName name: String, tellIfMissing: Bool) {
+    func choose(byName name: String, tellIfMissing: Bool) {
         guard name != AppModel.phoneName else { return }
         restoring = true
         defer { restoring = false }
@@ -525,7 +555,8 @@ final class AppModel: ObservableObject {
 
     func list(kind: String, parent: String? = nil, query: String? = nil, view: ListView? = nil) async throws -> [Item] {
         guard let api = api else { throw APIError.badAddress }
-        var q: [String: String?] = ["kind": kind, "device": target, "parent": parent, "q": query]
+        // (a Cast device the phone found isn't one of the PC's: the lists are this phone's)
+        var q: [String: String?] = ["kind": kind, "device": target.hasPrefix("cast:") ? AppModel.phoneID : target, "parent": parent, "q": query]
         if let view = view { for (k, v) in view.query { q[k] = v } }
         let r = try await api.get("api/play/list", q, as: ItemsResponse.self)
         return r.items
@@ -649,10 +680,16 @@ final class AppModel: ObservableObject {
             return
         }
         if together.active { together.leave(quiet: true) }
-        if isPhone {
+        #if !os(tvOS)
+        if isCast { castStartBook(id: id, label: label, resume: resume, at: at); return }
+        #endif
+        if isPhone || isLocalTarget {
             if phone.active { phone.stop(saving: true, quiet: true, notify: false) }
             showPlayer = true
             book.start(id: id, label: label, resume: resume, at: at)
+            #if !os(tvOS)
+            if isAirPlay && !airplayRouted { announce("Choose the Apple TV or AirPlay TV with the AirPlay button in Now playing.") }
+            #endif
             return
         }
         guard let api = api else { return }
@@ -691,6 +728,10 @@ final class AppModel: ObservableObject {
             phone.start(item, resume: resume)
             return
         }
+        #if !os(tvOS)
+        if isCast { castStartVideo(item, resume: resume); return }
+        if isAirPlay { airplayStartVideo(item, resume: resume); return }
+        #endif
         guard let api = api else { return }
         if phone.active { phone.stop(saving: true, quiet: true, notify: false) }
         if book.active { book.stop(saving: true, quiet: true, notify: false) }
@@ -716,6 +757,13 @@ final class AppModel: ObservableObject {
         let device = target
         // Play / Pause shows the other one straight away (a second press then doesn't send the same again)
         let playPause = command == "pause" || command == "unpause"
+        #if !os(tvOS)
+        if isAirPlay { airplayCmd(command); return }
+        if isCast {
+            if playPause { tvState.guess(paused: command == "pause") }
+            castCmd(command); return
+        }
+        #endif
         if playPause { tvState.guess(paused: command == "pause") }
         Task {
             do {
@@ -737,6 +785,10 @@ final class AppModel: ObservableObject {
     }
 
     func refreshStatus() async {
+        #if !os(tvOS)
+        if isCast { castLink?.refresh(); await castTick(); return }
+        if isAirPlay { tvStatus = nil; return }
+        #endif
         guard let api = api, !isPhone else { tvStatus = nil; return }
         let device = target
         guard let s = try? await api.get("api/play/status", ["device": device], as: TVStatus.self), device == target else { return }
@@ -769,6 +821,9 @@ final class AppModel: ObservableObject {
             else if !resumeLast() { say("Nothing is playing.") }
             return
         }
+        #if !os(tvOS)
+        if isAirPlay { if book.active { book.togglePause() } else { say("Nothing is playing.") }; return }
+        #endif
         guard tvStatus?.playing == true else { say("Nothing is playing on the TV."); return }
         tvPlayPause()
     }
@@ -792,6 +847,18 @@ final class AppModel: ObservableObject {
             return Speak.whereAmI(title: phone.title, position: phone.currentTime(), total: phone.duration,
                                   paused: phone.paused, on: " on this phone")
         }
+        #if !os(tvOS)
+        if isAirPlay {
+            if book.active {
+                var text = Speak.whereAmI(title: book.title, position: book.currentTime(), total: book.duration, paused: book.paused, on: " with AirPlay")
+                if let chapter = book.chapterSentence(book.currentTime()) { text += " " + chapter }
+                return text
+            }
+            guard video.active else { return "Nothing is playing." }
+            return Speak.whereAmI(title: video.title, position: video.player.currentTime().seconds, total: video.runtime,
+                                  paused: video.paused, on: " with AirPlay")
+        }
+        #endif
         await refreshStatus()
         guard let s = tvStatus else { return "Couldn't reach the TV." }
         if s.book == true { return s.text }
@@ -907,6 +974,10 @@ final class AppModel: ObservableObject {
     // MARK: app comes and goes
 
     func scene(active: Bool) {
+        #if !os(tvOS)
+        castDiscover(active)
+        if active && isCast && cst != nil { Task { await self.castTick() } }
+        #endif
         pollTask?.cancel()
         pollTask = nil
         together.inBackground = !active
