@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Security
 
 /// Google Cast, spoken directly (no kit from Google to add): the Chromecasts and Google TVs on the network the phone is
 /// on (at home or away) are found with Bonjour; the phone tells one to play a link from the PC with Google's own player
@@ -16,7 +17,7 @@ final class CastHub {
     }
 
     private(set) var found: [Found] = []
-    var onChange: (() -> Void)?
+    var onChange: (@MainActor () -> Void)?
     private var browser: NWBrowser?
 
     /// Looks for Cast devices while the app is open.
@@ -74,7 +75,9 @@ final class CastLink {
     private var at = 0.0
     private var atTime = Date()
     private(set) var volume = -1.0
-    var onStatus: (() -> Void)?
+    var onStatus: (@MainActor () -> Void)?
+    /// (answered once: a connection's first "ready" or "failed", or the time running out)
+    private final class Once { var done = false }
 
     init(_ f: CastHub.Found) {
         id = f.id; name = f.name; found = f
@@ -86,20 +89,20 @@ final class CastLink {
 
     /// Connects (true when the Cast device answered).
     func open() async -> Bool {
+        let once = Once()
         let ok: Bool = await withCheckedContinuation { k in
-            var done = false
             conn.stateUpdateHandler = { [weak self] st in
                 switch st {
                 case .ready:
-                    if !done { done = true; k.resume(returning: true) }
+                    if !once.done { once.done = true; k.resume(returning: true) }
                 case .failed, .cancelled:
-                    if !done { done = true; k.resume(returning: false) }
+                    if !once.done { once.done = true; k.resume(returning: false) }
                     Task { @MainActor in self?.closed() }
                 default: break
                 }
             }
             conn.start(queue: .main)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if !done { done = true; k.resume(returning: false) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if !once.done { once.done = true; k.resume(returning: false) } }
         }
         guard ok else { conn.cancel(); return false }
         alive = true
@@ -231,8 +234,9 @@ final class CastLink {
     }
 
     private func handle(_ body: Data) {
-        guard let (src, ns, pl) = CastLink.parse(body),
-              let j = (try? JSONSerialization.jsonObject(with: Data(pl.utf8))) as? [String: Any] else { return }
+        guard let p = CastLink.parse(body) else { return }
+        let (src, ns, pl) = p
+        guard let j = (try? JSONSerialization.jsonObject(with: Data(pl.utf8))) as? [String: Any] else { return }
         let type = j["type"] as? String ?? ""
         if ns == CastLink.nsBeat && type == "PING" { send(src, ns, ["type": "PONG"]); return }
         if ns == CastLink.nsConn && type == "CLOSE" {

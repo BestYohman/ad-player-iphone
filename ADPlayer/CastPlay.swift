@@ -268,7 +268,8 @@ extension AppModel {
             // the connection closed while the app was in the background: back to what plays there
             me.switching = true
             let back = await castConnect()
-            let ok = back != nil ? await back!.rejoin() : false
+            var ok = false
+            if let b = back { ok = await b.rejoin() }
             guard cst === me else { return }
             me.switching = false
             guard ok, let l = back else {
