@@ -81,7 +81,8 @@ jobs:
           printf '\nOn the Apple TV: see "Installing on the Apple TV" in README-TV.md.\n' >> notes.md
           if gh release view "tv-v$V" >/dev/null 2>&1; then
             AT=$(gh api "repos/$GITHUB_REPOSITORY/commits/tv-v$V" -q .sha 2>/dev/null || true)
-            if [ -n "$AT" ] && [ "$AT" != "$GITHUB_SHA" ]; then echo "::error::Apple TV version $V is already published from another commit. Raise it in project.yml."; exit 1; fi
+            # (an iPhone-only release: the Apple TV app it built stays unpublished - raise its version to publish it)
+            if [ -n "$AT" ] && [ "$AT" != "$GITHUB_SHA" ]; then echo "::warning::Apple TV version $V is already published from another commit, so this build isn't published. Raise it in project.yml when the Apple TV app changed."; exit 0; fi
             gh release upload "tv-v$V" ADPlayerTV.ipa --clobber
           else
             gh release create "tv-v$V" ADPlayerTV.ipa --title "AD Player for Apple TV $V" --notes-file notes.md --target "$GITHUB_SHA" --latest=false
