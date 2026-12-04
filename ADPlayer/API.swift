@@ -404,10 +404,16 @@ struct Room: Decodable, Equatable {
     let pausedBy: String?
     let people: [TogetherPerson]?
     let events: [TogetherEvent]?
+    /// (PC 2.48.79) the room's clock: the PC's time now, and the place it is at from go_at (the moment everyone starts
+    /// together, a little ahead; 0 when paused)
+    let srv: Double?
+    let goAt: Double?
+    let pos0: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, kind, item, title, iseq, run, want, waiting, hold, pos, rate, runtime, by, role, msg, others, gone, left, jseq
-        case status, people, events
+        case status, people, events, srv, pos0
+        case goAt = "go_at"
         case pausedBy = "paused_by"
         case hasNext = "has_next"
         case msgBy = "msg_by"

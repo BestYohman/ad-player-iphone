@@ -3,6 +3,15 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.13.0 - 2026-12-04
+- **Play together keeps everyone closer in step:**
+  - Starting, and going on after a pause, a skip or a wait: every phone gets ready at the same place and starts at the same moment, which the PC sets a moment ahead so every phone has heard it. Before, each phone started when it next asked, up to a second apart.
+  - The iPhone works out the PC's clock from its quickest beats, so it knows where the others are at any moment and checks itself four times a second.
+  - Small differences (under a quarter of a second) are left alone. Up to a second is evened out by playing up to 3% faster or slower until it's within a tenth of a second - the voices sound the same. An iPhone that was behind now catches up this way too.
+  - More than a second ahead: it waits for the others and goes again right when they reach it.
+  - Each person's ping shows by their name in Play together.
+- Needs the PC on version 2.48.79 or newer for the new timing; with an older PC it keeps in step the old way.
+
 ## 1.12.0 - 2026-12-03
 - **Google Cast:** a Chromecast or Google TV on the network the phone is on - at home, or at someone else's house - shows up under Play on (its name, then "(Cast)"). A show or movie plays there with audio description, and an audiobook plays there too.
   - The Cast device gets the video or book straight from the PC; the phone is its remote: play, pause, back and forward, next episode or chapter, Stop and the Cast device's own volume. Your place is saved every 30 seconds and when you pause or stop, and an episode that finishes goes on to the next one (while the app is open).

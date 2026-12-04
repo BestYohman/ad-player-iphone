@@ -42,6 +42,17 @@ final class Together: ObservableObject {
     private var held = false                // paused here (headphones out, a call, Pause): not started again until the room has paused
     private var heldAsk = Date.distantPast
     private var rejoining = false
+    // the room's clock: how far this phone's clock is from the PC's, from the quickest of the last 30 beats
+    private var samples: [(r: Double, o: Double)] = []
+    private var clockOff = 0.0
+    private var hasClock = false
+    private var lastAt = 0.0
+    private var fixing = false              // evening out a small difference (until within 0.1 s)
+    private var goAt = 0.0
+    private var goTask: Task<Void, Never>?
+    private var aheadTask: Task<Void, Never>?
+    private var tickTask: Task<Void, Never>?
+    private var lastSeek = 0.0
 
     let cid: String = {
         if let c = UserDefaults.standard.string(forKey: "cid"), !c.isEmpty { return c }
@@ -139,6 +150,7 @@ final class Together: ObservableObject {
         rejoining = false
         skips = 0
         stalls = 0
+        samples = []; hasClock = false; fixing = false; stopTimers(); lastSeek = 0
         invites = []
         phone?.togetherEnded = { [weak self] in self?.ended() }
         book?.togetherEnded = { [weak self] in self?.ended() }
@@ -153,6 +165,62 @@ final class Together: ObservableObject {
                 await self.beat()
             }
         }
+        // four times a second: where the others are now, by the room's clock
+        tickTask?.cancel()
+        tickTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard let self = self, self.roomID == id else { return }
+                if let r = self.room, (r.iseq ?? 0) == self.iseq, self.iseqLoaded == self.iseq, self.mediaReady { self.sync(r) }
+            }
+        }
+    }
+
+    // MARK: the room's clock
+
+    private var mono: Double { ProcessInfo.processInfo.systemUptime }
+
+    /// Each beat brings the PC's time. Half the trip there and back is how late it is; the beats that came back quickest
+    /// are the truest, so the quickest of the last 30 says how far this phone's clock is from the PC's.
+    private func clock(_ t0: Double, _ t1: Double, _ srv: Double?) {
+        guard let srv = srv, srv > 0 else { return }
+        let r = t1 - t0
+        guard r >= 0, r < 3 else { return }
+        samples.append((r, srv - (t0 + t1) / 2))
+        if samples.count > 30 { samples.removeFirst() }
+        clockOff = samples.min(by: { $0.r < $1.r })!.o
+        hasClock = true
+        let rs = samples.map { $0.r }.sorted()
+        rtt = rs[rs.count / 2]
+    }
+
+    private func clocked(_ r: Room) -> Bool { hasClock && (r.srv ?? 0) > 0 && r.goAt != nil }
+    private func going(_ r: Room) -> Bool {
+        clocked(r) ? ((r.goAt ?? 0) > 0 && mono + clockOff >= (r.goAt ?? 0) - 0.02) : (r.run ?? false)
+    }
+
+    /// Where this phone should be right now - a little ahead by how late its sound reaches her ears (Bluetooth
+    /// headphones), so everyone hears it together.
+    private func target(_ r: Room) -> Double {
+        let base = (r.rate ?? 1) > 0 ? (r.rate ?? 1) : 1
+        let od = outputDelay * base
+        if clocked(r) {
+            let g = r.goAt ?? 0
+            return (g > 0 ? (r.pos0 ?? 0) + max(0, mono + clockOff - g) * base : (r.pos0 ?? 0)) + od
+        }
+        return (r.pos ?? 0) + ((r.run ?? false) ? (rtt / 2 + (mono - lastAt)) * base : 0) + od
+    }
+
+    private func stopTimers() {
+        goTask?.cancel(); goTask = nil
+        aheadTask?.cancel(); aheadTask = nil
+        goAt = 0
+    }
+
+    private func seekTo(_ t: Double) {
+        if mono - lastSeek < 1.2 { return }
+        lastSeek = mono
+        seek(t)
     }
 
     // MARK: every second
@@ -162,17 +230,20 @@ final class Together: ObservableObject {
         keepAwake()
         let ready = mediaReady
         let id = roomID
-        let t0 = Date()
-        let form = ["cid": cid, "room": roomID, "pos": String(format: "%.2f", ready ? mediaTime : 0),
+        let t0 = mono
+        var form = ["cid": cid, "room": roomID, "pos": String(format: "%.2f", ready ? mediaTime : 0),
                     "ready": ready ? "1" : "0", "buf": isStuck ? "1" : "0", "iseq": String(iseqLoaded),
                     "sk": String(skips), "stl": String(stalls),
                     // which skip this phone has got to, and whether it is still loading there (the others wait for it)
                     "jseq": String(jseq), "ld": (!ready || loading) ? "1" : "0",
                     // how long a beat takes there and back, in seconds (the PC allows for it when it works out who is behind)
                     "rtt": String(format: "%.3f", rtt)]
+        // how far ahead (+) or behind (-) of the others this phone is, by the room's clock
+        if ready, let r = room, (r.iseq ?? 0) == iseqLoaded, clocked(r), going(r), mediaRate != 0 {
+            form["off"] = String(format: "%.3f", mediaTime - target(r))
+        }
         guard let r = try? await api.post("api/play/together/beat", form, as: Room.self), roomID == id else { return }
-        let took = Date().timeIntervalSince(t0)
-        if took < 3 { rtt = rtt * 0.7 + took * 0.3 }
+        clock(t0, mono, r.srv)
         apply(r, readyBeat: ready)
     }
 
@@ -192,6 +263,7 @@ final class Together: ObservableObject {
         // the first answer to "ready": a phone that joined late (or is back) is told there to go to where the others are
         if readyBeat && (r.iseq ?? 0) == iseqLoaded { readyIseq = iseqLoaded }
         if room != r { room = r }          // (the screens are only redrawn when something changed)
+        lastAt = mono
         kind = r.kind ?? kind
         if let ms = r.msgSeq, ms != msgSeq {
             msgSeq = ms
@@ -284,32 +356,74 @@ final class Together: ObservableObject {
             if mediaRate != 0 { pause() }
             return
         }
-        let run = (r.run ?? false) && !held
-        // a little ahead by how late this phone's sound reaches her ears (Bluetooth headphones), so both hear it together
-        let target = (r.pos ?? 0) + (run ? rtt / 2 * base : 0) + outputDelay * base
-        let diff = mediaTime - target
+        let go = going(r) && !held
+        let tg = target(r)
+        let diff = mediaTime - tg
         let js = r.jseq ?? 0
         if js != jseq {
+            // someone pressed back, forward, a chapter or the next episode: every phone goes there (the room waits
+            // while every phone gets there, then all start at the same moment)
             jseq = js
-            waitingAhead = false
-            if abs(diff) > 0.5 { seek(target) }
-            if run { play(rate: base) } else if mediaRate != 0 { pause() }
+            waitingAhead = false; fixing = false; stopTimers(); lastSeek = 0
+            if abs(diff) > 0.5 { seekTo(tg) }
+            if go { play(rate: base) } else if mediaRate != 0 { pause() }
             return
         }
-        if run {
-            if diff > 0.6 || (waitingAhead && diff > 0.1) {
-                if !waitingAhead { waitingAhead = true; skips += 1 }
-                if mediaRate != 0 { pause() }
-            } else {
-                waitingAhead = false
-                let want = diff > 0.15 ? base * (1 - min(0.05, diff * 0.1)) : base
-                if mediaRate == 0 || abs(mediaRate - want) > 0.001 { play(rate: want) }
-            }
-        } else {
-            waitingAhead = false
+        if !go {
+            waitingAhead = false; fixing = false
+            aheadTask?.cancel(); aheadTask = nil
             if mediaRate != 0 { pause() }
-            if diff > 0.25 { seek(target) }               // paused: back to where everyone is (never forward)
+            let g = r.goAt ?? 0
+            if clocked(r) && g > 0 && !held {
+                // ready at the place, and started at the moment everyone starts (the room set it a little ahead)
+                if abs(diff) > 0.15 { seekTo(tg) }
+                if goAt != g {
+                    goTask?.cancel(); goAt = g
+                    let wait = g - (mono + clockOff)
+                    goTask = Task { [weak self] in
+                        if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+                        guard let self = self, !Task.isCancelled else { return }
+                        self.goTask = nil
+                        if self.room?.goAt == g && self.mediaReady && !self.held { self.play(rate: base) }
+                    }
+                }
+            } else {
+                goTask?.cancel(); goTask = nil; goAt = 0
+                if diff > 0.25 { seekTo(tg) }               // paused: back to where everyone is (never forward)
+            }
+            return
         }
+        if goTask != nil { return }                         // about to start at the moment everyone starts
+        // more than a second ahead: wait here, and go again right when the others get here
+        if diff > 1.0 || (waitingAhead && diff > 0.05) {
+            if !waitingAhead { waitingAhead = true; skips += 1 }
+            if mediaRate != 0 { pause() }
+            if aheadTask == nil {
+                let wait = diff / base
+                aheadTask = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, wait) * 1_000_000_000))
+                    guard let self = self, !Task.isCancelled else { return }
+                    self.aheadTask = nil
+                    if let rr = self.room, self.going(rr), self.mediaTime - self.target(rr) <= 0.1 {
+                        self.waitingAhead = false
+                        self.play(rate: base)
+                    }
+                }
+            }
+            return
+        }
+        waitingAhead = false
+        // under 0.25 s apart: left alone; more: a touch faster or slower (up to 3%, the voices sound the same) until
+        // within 0.1 s - behind too (more than a second behind, the PC moves everyone back to it)
+        let ad = abs(diff)
+        if ad > 0.25 { fixing = true } else if ad < 0.1 { fixing = false }
+        var want = base
+        if fixing {
+            var c = min(0.03, max(-0.03, diff * 0.1))
+            if abs(c) < 0.01 { c = c < 0 ? -0.01 : 0.01 }
+            want = base * (1 - (c * 200).rounded() / 200)
+        }
+        if mediaRate == 0 || abs(mediaRate - want) > 0.001 { play(rate: want) }
     }
 
     // MARK: headphone delay
@@ -486,6 +600,7 @@ final class Together: ObservableObject {
                 self.jseq = -1                  // (so it goes straight to where the others are)
                 self.readyIseq = -1
                 self.waitingAhead = false
+                self.stopTimers()
                 self.msgSeq = r.msgSeq ?? self.msgSeq
                 self.say("Back with the others.")
                 self.apply(r)
@@ -504,6 +619,8 @@ final class Together: ObservableObject {
         inviting = nil
         beatTask?.cancel()
         beatTask = nil
+        tickTask?.cancel(); tickTask = nil
+        stopTimers()
         roomID = ""
         room = nil
         held = false
