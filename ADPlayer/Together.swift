@@ -217,7 +217,7 @@ final class Together: ObservableObject {
         goAt = 0
     }
 
-    private func seekTo(_ t: Double) {
+    private func syncSeek(_ t: Double) {
         if mono - lastSeek < 1.2 { return }
         lastSeek = mono
         seek(t)
@@ -365,7 +365,7 @@ final class Together: ObservableObject {
             // while every phone gets there, then all start at the same moment)
             jseq = js
             waitingAhead = false; fixing = false; stopTimers(); lastSeek = 0
-            if abs(diff) > 0.5 { seekTo(tg) }
+            if abs(diff) > 0.5 { syncSeek(tg) }
             if go { play(rate: base) } else if mediaRate != 0 { pause() }
             return
         }
@@ -376,7 +376,7 @@ final class Together: ObservableObject {
             let g = r.goAt ?? 0
             if clocked(r) && g > 0 && !held {
                 // ready at the place, and started at the moment everyone starts (the room set it a little ahead)
-                if abs(diff) > 0.15 { seekTo(tg) }
+                if abs(diff) > 0.15 { syncSeek(tg) }
                 if goAt != g {
                     goTask?.cancel(); goAt = g
                     let wait = g - (mono + clockOff)
@@ -389,7 +389,7 @@ final class Together: ObservableObject {
                 }
             } else {
                 goTask?.cancel(); goTask = nil; goAt = 0
-                if diff > 0.25 { seekTo(tg) }               // paused: back to where everyone is (never forward)
+                if diff > 0.25 { syncSeek(tg) }               // paused: back to where everyone is (never forward)
             }
             return
         }
@@ -413,13 +413,13 @@ final class Together: ObservableObject {
             return
         }
         waitingAhead = false
-        // under 0.25 s apart: left alone; more: a touch faster or slower (up to 3%, the voices sound the same) until
-        // within 0.1 s - behind too (more than a second behind, the PC moves everyone back to it)
+        // under 0.1 s apart: left alone; more: a touch faster or slower (1% to 3%, the voices sound the same) until
+        // within 0.03 s - behind too (more than a second behind, the PC moves everyone back to it)
         let ad = abs(diff)
-        if ad > 0.25 { fixing = true } else if ad < 0.1 { fixing = false }
+        if ad > 0.1 { fixing = true } else if ad < 0.03 { fixing = false }
         var want = base
         if fixing {
-            var c = min(0.03, max(-0.03, diff * 0.1))
+            var c = min(0.03, max(-0.03, diff * 0.2))
             if abs(c) < 0.01 { c = c < 0 ? -0.01 : 0.01 }
             want = base * (1 - (c * 200).rounded() / 200)
         }
