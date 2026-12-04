@@ -1,166 +1,202 @@
 #if os(iOS)
 import SwiftUI
 
-/// The PC app's admin, as the app's own screen (status and the queue; more to come). Only for an admin (Settings on
-/// the PC, AD Player: Admins - "pc_admin" in /api/play/me); the PC checks it again on every call.
+/// The PC app's admin as the app's own screens. The PC describes each section (/api/admin/screen: headings, lines,
+/// cards with buttons, switches and choices, links to other sections) and this draws it with the app's own controls;
+/// the buttons do what the admin page's do. Only for an admin (Settings on the PC, AD Player: Admins - "pc_admin" in
+/// /api/play/me); the PC checks it again on every call.
 struct AdminView: View {
+    var body: some View { AdminScreenView(target: "admin") }
+}
+
+private typealias JSON = [String: Any]
+
+private func str(_ o: JSON, _ k: String) -> String { (o[k] as? String) ?? "" }
+private func objs(_ o: JSON, _ k: String) -> [JSON] { (o[k] as? [JSON]) ?? [] }
+private func pairs(_ o: JSON, _ k: String) -> [(String, String)] {
+    ((o[k] as? [[Any]]) ?? []).compactMap { a in a.count >= 2 ? ("\(a[0])", "\(a[1])") : nil }
+}
+
+/// "history?status=failed" with param=value set (or taken out when value is empty).
+private func withParam(_ target: String, _ param: String, _ value: String) -> String {
+    let parts = target.split(separator: "?", maxSplits: 1).map(String.init)
+    var args = (parts.count > 1 ? parts[1] : "").split(separator: "&").map(String.init).filter { !$0.isEmpty && $0.split(separator: "=").first.map(String.init) != param }
+    if !value.isEmpty { args.append(param + "=" + (value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value)) }
+    return args.isEmpty ? parts[0] : parts[0] + "?" + args.joined(separator: "&")
+}
+
+struct AdminScreenView: View {
     @EnvironmentObject var model: AppModel
-    @State private var s: [String: Any]?
+    @State var target: String
+    @State private var s: JSON?
     @State private var problem = ""
     @State private var ask: AdminAsk?
     @State private var poke = 0
+    @State private var search = ""
 
     struct AdminAsk: Identifiable {
         let id = UUID()
-        let title: String
-        let text: String
-        let yes: () -> Void
+        let action: JSON
+        let extra: [String: String]
     }
 
     var body: some View {
         List {
             if let s = s {
-                statusSection(s)
-                buttonsSection(s)
-                queueSection(s)
+                if !problem.isEmpty { Text(problem).foregroundColor(.orange) }
+                if let sr = s["search"] as? JSON {
+                    HStack {
+                        TextField(str(sr, "label"), text: $search).submitLabel(.search).onSubmit { go(str(sr, "param")) }
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button("Search") { go(str(sr, "param")) }
+                    }
+                }
+                ForEach(Array(objs(s, "blocks").enumerated()), id: \.offset) { _, b in block(b) }
             } else {
                 Text(problem.isEmpty ? "Loading…" : problem)
             }
         }
-        .navigationTitle("Admin")
+        .navigationTitle(s.map { str($0, "title") } ?? "Admin")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: poke) {
+        .task(id: "\(target)#\(poke)") {
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                let r = (s?["refresh"] as? NSNumber)?.intValue ?? 0
+                if r <= 0 { break }
+                try? await Task.sleep(nanoseconds: UInt64(r) * 1_000_000_000)
             }
         }
         .alert(item: $ask) { a in
-            Alert(title: Text(a.title), message: Text(a.text), primaryButton: .destructive(Text("Yes"), action: a.yes), secondaryButton: .cancel(Text("No")))
+            Alert(title: Text(str(a.action, "label")), message: Text(str(a.action, "confirm")),
+                  primaryButton: .destructive(Text("Yes")) { send(a.action, a.extra) }, secondaryButton: .cancel(Text("No")))
         }
     }
+
+    private func go(_ param: String) { target = withParam(withParam(target, param, search.trimmingCharacters(in: .whitespaces)), "limit", "") }
 
     // MARK: talking to the PC
 
     private func load() async {
         guard let api = model.api else { problem = "There's no PC set up."; return }
+        let parts = target.split(separator: "?", maxSplits: 1).map(String.init)
+        var q: [String: String?] = ["id": parts[0]]
+        if parts.count > 1 {
+            for kv in parts[1].split(separator: "&") {
+                let p = kv.split(separator: "=", maxSplits: 1).map(String.init)
+                if let k = p.first { q[k] = p.count > 1 ? (p[1].removingPercentEncoding ?? p[1]) : "" }
+            }
+        }
         do {
-            let data = try await api.raw("api/admin/summary")
-            let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            if let e = o?["error"] as? String, !e.isEmpty { problem = e; s = nil }
-            else if let o = o { problem = ""; s = o }
+            let data = try await api.raw("api/admin/screen", q)
+            let o = (try? JSONSerialization.jsonObject(with: data)) as? JSON
+            if let e = o?["error"] as? String, !e.isEmpty { problem = e }
+            else if let o = o {
+                problem = ""; s = o
+                if let sr = o["search"] as? JSON, search.isEmpty { search = str(sr, "value") }
+            }
             else { problem = "The PC's app doesn't offer this yet (it needs the new version of the app on the PC)." }
         } catch {
             problem = error.localizedDescription
         }
     }
 
-    private func act(_ path: String, _ form: [String: String] = [:]) {
+    private func send(_ a: JSON, _ extra: [String: String] = [:]) {
+        var form: [String: String] = [:]
+        for (k, v) in (a["form"] as? JSON) ?? [:] { form[k] = "\(v)" }
+        for (k, v) in extra { form[k] = v }
+        let path = String(str(a, "post").drop(while: { $0 == "/" }))
         Task {
             if let api = model.api { model.say(await api.adminPost(path, form)) }
-            poke += 1                       // the status again straight away
+            poke += 1                       // this screen again straight away
         }
+    }
+
+    private func press(_ a: JSON) {
+        if !str(a, "confirm").isEmpty { ask = AdminAsk(action: a, extra: [:]) } else { send(a) }
     }
 
     // MARK: the parts
 
-    private func str(_ o: [String: Any], _ k: String) -> String { (o[k] as? String) ?? "" }
-    private func num(_ o: [String: Any], _ k: String) -> Int { (o[k] as? NSNumber)?.intValue ?? 0 }
-
-    @ViewBuilder private func statusSection(_ s: [String: Any]) -> some View {
-        Section {
-            let warn = str(s, "backup_warn")
-            if !warn.isEmpty { Text("⚠ " + warn).foregroundColor(.orange) }
-            Text(str(s, "status").isEmpty ? "?" : str(s, "status")).font(.headline)
-            let pr = (s["progress"] as? NSNumber)?.doubleValue ?? 0
-            if pr > 0 { ProgressView(value: min(1, pr / 100)).accessibilityLabel("Progress").accessibilityValue("\(Int(pr)) percent") }
-            let cur = str(s, "current_file")
-            if !cur.isEmpty { Text("Current: " + cur).foregroundColor(.secondary) }
-            else if !str(s, "upgrade_51").isEmpty { Text(str(s, "upgrade_51")).foregroundColor(.secondary) }
-            Text("Scanner: " + (str(s, "auto_scan_status").isEmpty ? "?" : str(s, "auto_scan_status"))).foregroundColor(.secondary)
-            if let a = s["av_today"] as? [String: Any] {
-                Text("AudioVault today: \(num(a, "used")) of \(num(a, "limit")) (automatic \(num(a, "auto_used")) of \(num(a, "auto_limit")); \(num(a, "mine_left")) left for Download now)")
-                    .foregroundColor(.secondary)
+    @ViewBuilder private func button(_ a: JSON) -> some View {
+        let scr = str(a, "screen")
+        if !scr.isEmpty {
+            NavigationLink(str(a, "label")) { AdminScreenView(target: scr) }
+        } else {
+            Button(role: str(a, "style") == "danger" ? .destructive : nil) { press(a) } label: {
+                Text(str(a, "label")).fontWeight(str(a, "style") == "main" ? .semibold : .regular)
             }
-            let sa = ["stop": "Will stop after the current file.", "close": "Will close the app after the current file.",
-                      "stopped": "Stopped - safe to close the app.", "restart": "Will restart the app after the current file."][str(s, "stop_after")]
-            let rs = str(s, "restart")
-            if !rs.isEmpty || sa != nil { Text(rs.isEmpty ? (sa ?? "") : rs).foregroundColor(.orange) }
-            Text("Version \(str(s, "version")) · up \(str(s, "uptime"))").font(.footnote).foregroundColor(.secondary)
-        } header: { Heading("Status") }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(str(a, "a11y").isEmpty ? str(a, "label") : str(a, "a11y"))
+        }
     }
 
-    @ViewBuilder private func buttonsSection(_ s: [String: Any]) -> some View {
-        Section {
-            Button("Start processing") { act("api/start") }
-            Button("Stop") { ask = AdminAsk(title: "Stop processing?", text: "The file being processed stops part-way and goes back in the queue.") { act("api/stop") } }
-            let sa = str(s, "stop_after")
-            Button(sa.isEmpty ? "Stop after the current file" : "Keep going") { act("api/stop_after", ["mode": sa.isEmpty ? "stop" : "keep"]) }
-            Button("Switch auto-scan") { act("api/toggle_auto_scan") }
-            if !str(s, "restart").isEmpty {
-                Button("Restart now") { ask = AdminAsk(title: "Restart right now?", text: "A file being processed stops part-way and goes back in the queue, and anything playing through the player stops.") { act("api/restart", ["mode": "now"]) } }
-                Button("Don't restart") { act("api/restart", ["mode": "cancel"]) }
-            } else {
-                Button("Restart the app") { ask = AdminAsk(title: "Restart the app on the PC?", text: "It waits until nothing is being processed or playing through the player, then closes and starts again by itself. Anything waiting in the queue carries on.") { act("api/restart", ["mode": "idle"]) } }
-            }
-        } header: { Heading("Buttons") }
+    private func color(_ style: String) -> Color {
+        switch style {
+        case "sub", "mono": return .secondary
+        case "warn": return .orange
+        case "bad": return .red
+        case "ok": return .green
+        default: return .primary
+        }
     }
 
-    private func isDone(_ st: String) -> Bool { ["Complete", "Failed", "Cancelled", "Skipped"].contains { st.hasPrefix($0) } }
-    private func isAgain(_ st: String) -> Bool { ["Skipped", "Failed", "Cancelled"].contains { st.hasPrefix($0) } }
-    private func isWaiting(_ st: String) -> Bool { st == "Pending" || st.hasPrefix("Waiting - ") }
-
-    @ViewBuilder private func queueSection(_ s: [String: Any]) -> some View {
-        let q = (s["queue_items"] as? [[String: Any]]) ?? []
-        let n = q.filter { !isDone(str($0, "status")) }.count
-        Section {
-            if q.isEmpty { Text("The queue is empty.").foregroundColor(.secondary) }
-            ForEach(Array(q.enumerated()), id: \.offset) { _, it in
-                let st = str(it, "status"), id = str(it, "id"), name = str(it, "video")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name).font(.headline)
-                    if !str(it, "audio").isEmpty { Text(str(it, "audio")).font(.subheadline).foregroundColor(.secondary) }
-                    Text(st).foregroundColor(st.hasPrefix("Failed") ? .orange : .accentColor)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityActions {
-                    if isAgain(st) { Button("Run again") { act("api/queue/requeue", ["id": id]) } }
-                    if isWaiting(st) || isAgain(st) {
-                        Button("Move to the top") { act("api/queue/move", ["id": id, "where": "top"]) }
-                        Button("Move up") { act("api/queue/move", ["id": id, "where": "up"]) }
-                        Button("Move down") { act("api/queue/move", ["id": id, "where": "down"]) }
-                    }
-                    if !st.hasPrefix("Cancelling") {
-                        if isDone(st) { Button("Remove from the list") { act("api/queue/cancel", ["id": id]) } }
-                        else { Button("Cancel") { cancel(id, name, st) } }
-                    }
-                }
-                .contextMenu {
-                    if isAgain(st) { Button("Run again") { act("api/queue/requeue", ["id": id]) } }
-                    if isWaiting(st) || isAgain(st) {
-                        Button("Move to the top") { act("api/queue/move", ["id": id, "where": "top"]) }
-                        Button("Move up") { act("api/queue/move", ["id": id, "where": "up"]) }
-                        Button("Move down") { act("api/queue/move", ["id": id, "where": "down"]) }
-                    }
-                    if !st.hasPrefix("Cancelling") {
-                        if isDone(st) { Button("Remove from the list") { act("api/queue/cancel", ["id": id]) } }
-                        else { Button("Cancel", role: .destructive) { cancel(id, name, st) } }
-                    }
-                }
-                .swipeActions(edge: .trailing) {
-                    if !st.hasPrefix("Cancelling") {
-                        if isDone(st) { Button("Remove") { act("api/queue/cancel", ["id": id]) } }
-                        else { Button("Cancel", role: .destructive) { cancel(id, name, st) } }
-                    }
-                }
+    @ViewBuilder private func field(_ f: JSON) -> some View {
+        let name = str(f, "name")
+        if str(f, "kind") == "bool" {
+            Toggle(str(f, "label"), isOn: Binding(get: { (f["value"] as? Bool) ?? false },
+                                                 set: { send(f, [name: $0 ? "1" : "0"]) }))
+        } else if str(f, "kind") == "choice" {
+            Picker(str(f, "label"), selection: Binding(get: { "\(f["value"] ?? "")" }, set: { send(f, [name: $0]) })) {
+                ForEach(pairs(f, "options"), id: \.0) { o in Text(o.1).tag(o.0) }
             }
-        } header: { Heading(n > 0 ? "Queue · \(n) waiting or working" : "Queue") }
-        footer: { if !q.isEmpty { Text("Touch and hold a file (or use the VoiceOver actions) to cancel, run again or move it.") } }
+        }
     }
 
-    private func cancel(_ id: String, _ name: String, _ st: String) {
-        ask = AdminAsk(title: "Cancel \(name)?", text: isWaiting(st) ? "It's taken out of the queue." : "It stops part-way.") { act("api/queue/cancel", ["id": id]) }
+    @ViewBuilder private func block(_ b: JSON) -> some View {
+        switch str(b, "t") {
+        case "h":
+            Text(str(b, "text")).font(.headline).padding(.top, 6).accessibilityAddTraits(.isHeader)
+        case "p":
+            Text(str(b, "text"))
+                .font(str(b, "style") == "mono" ? .system(.footnote, design: .monospaced) : .body)
+                .foregroundColor(color(str(b, "style")))
+        case "progress":
+            ProgressView(value: (b["value"] as? NSNumber)?.doubleValue ?? 0).accessibilityLabel(str(b, "label"))
+        case "nav":
+            NavigationLink { AdminScreenView(target: str(b, "screen")) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(str(b, "title")).font(.headline)
+                    if !str(b, "sub").isEmpty { Text(str(b, "sub")).font(.subheadline).foregroundColor(.secondary) }
+                }
+            }
+        case "item":
+            VStack(alignment: .leading, spacing: 6) {
+                Text(str(b, "title")).font(.headline)
+                ForEach(Array(((b["lines"] as? [String]) ?? []).enumerated()), id: \.offset) { _, l in
+                    Text(l).font(.subheadline).foregroundColor(.secondary)
+                }
+                if !str(b, "status").isEmpty { Text(str(b, "status")).foregroundColor(color(str(b, "style").isEmpty ? "ok" : str(b, "style"))) }
+                ForEach(Array(objs(b, "fields").enumerated()), id: \.offset) { _, f in field(f) }
+                let acts = objs(b, "actions")
+                if !acts.isEmpty {
+                    ButtonRow { ForEach(Array(acts.enumerated()), id: \.offset) { _, a in button(a) } }
+                }
+            }
+            .padding(.vertical, 4)
+        case "actions":
+            ButtonRow { ForEach(Array(objs(b, "actions").enumerated()), id: \.offset) { _, a in button(a) } }
+        case "field":
+            field(b)
+        case "chips":
+            Picker(str(b, "label"), selection: Binding(get: { str(b, "value") },
+                                                       set: { target = withParam(withParam(target, str(b, "param"), $0), "limit", "") })) {
+                ForEach(pairs(b, "options"), id: \.0) { o in Text(o.1).tag(o.0) }
+            }
+        case "more":
+            Button(str(b, "label")) { target = withParam(target, str(b, "param"), str(b, "value")) }
+        default:
+            EmptyView()
+        }
     }
 }
-
 #endif

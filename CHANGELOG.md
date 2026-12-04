@@ -3,6 +3,17 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.15.0 - 2026-12-04
+- **More of the admin in the app** (Settings, Admin - for the PC's admins), still as the app's own screens. Admin opens a menu:
+  - **Status and queue**, as before.
+  - **Waiting lists:** AudioVault (with Download now and Remove), what was downloaded today, the Episode waitlist and the files waiting for a 5.1 copy (process in stereo, or take off the list).
+  - **Issues:** downloads waiting for your approval (pick the video they go with, or reject), AudioVault matches that didn't fit, and files that failed (try again).
+  - **History:** everything processed, with search, Movies / TV / Recorded TV, done or failed, newest, oldest or by name; Reprocess or Try again.
+  - **Worker PCs:** what each is doing; pause, resume, wake, give back, and its settings.
+  - **Requests** from the AD Player: look again or remove.
+  - **Log and status:** the live log, recent problems, the last backup (and Back up now) and the web addresses.
+- The PC describes each section and the app draws it, so later parts of the admin come to the app with the PC's own updates.
+
 ## 1.14.0 - 2026-12-04
 - **Admin in the app:** someone set as an admin on the PC (Settings on the PC, AD Player: Admins) gets **Admin** in Settings - the PC app's status and queue as the app's own screen, not a web page:
   - What it's doing and how far, the scanner, today's AudioVault count, and a warning when the last backup didn't save.
