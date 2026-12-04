@@ -3,6 +3,14 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.14.0 - 2026-12-04
+- **Admin in the app:** someone set as an admin on the PC (Settings on the PC, AD Player: Admins) gets **Admin** in Settings - the PC app's status and queue as the app's own screen, not a web page:
+  - What it's doing and how far, the scanner, today's AudioVault count, and a warning when the last backup didn't save.
+  - Start, Stop, Stop after the current file, switch auto-scan, and restart the app on the PC.
+  - The queue: touch and hold a file (or use the VoiceOver actions) to cancel, remove, run again, or move it to the top, up or down; swipe to cancel.
+  - It works at home and away, with the sign-in the app already has.
+- Needs the PC on the new Rust version of the app (the Python version doesn't offer it, so Admin doesn't show).
+
 ## 1.13.0 - 2026-12-04
 - **Play together keeps everyone closer in step:**
   - Starting, and going on after a pause, a skip or a wait: every phone gets ready at the same place and starts at the same moment, which the PC sets a moment ahead so every phone has heard it. Before, each phone started when it next asked, up to a second apart.

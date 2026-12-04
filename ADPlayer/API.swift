@@ -175,6 +175,26 @@ struct API {
         catch let e as URLError { throw API.explain(e) }
     }
 
+    /// An admin button on the PC: what it says (or why it can't), whatever the answer's status.
+    func adminPost(_ path: String, _ form: [String: String]) async -> String {
+        var request = URLRequest(url: url(path))
+        request.httpMethod = "POST"
+        if !API.token.isEmpty { request.setValue(API.token, forHTTPHeaderField: "X-ADP-Token") }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpShouldHandleCookies = false
+        request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        var body = URLComponents()
+        body.queryItems = form.map { URLQueryItem(name: $0.key, value: $0.value) }
+        request.httpBody = (body.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
+        do {
+            let (data, _) = try await API.session.data(for: request)
+            let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            return (o?["error"] as? String) ?? (o?["message"] as? String) ?? "Done."
+        } catch {
+            return "Couldn't reach the PC."
+        }
+    }
+
     /// token: another sign-in to send instead of this phone's own (a sign-out kept for later).
     func post<T: Decodable>(_ path: String, _ form: [String: String], token: String? = nil, as type: T.Type) async throws -> T {
         var request = URLRequest(url: url(path))
@@ -246,9 +266,12 @@ struct Me: Decodable {
     var sightOpts: SightOpts? = nil
     /// Runs the server (the public server says so): may open its settings page from the player.
     var admin: Bool? = nil
+    /// An admin of the PC app (Settings on the PC, AD Player: Admins): Admin in Settings - the app's own screen.
+    var pcAdmin: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case name, role, away, sight, admin
+        case pcAdmin = "pc_admin"
         case sightChosen = "sight_chosen"
         case sightOpts = "sight_opts"
         case signedIn = "signed_in"

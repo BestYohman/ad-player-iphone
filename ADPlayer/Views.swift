@@ -405,6 +405,9 @@ struct HomeView: View {
                     if model.me?.admin == true {
                         NavigationLink("Server settings") { ServerSettingsView() }     // (whoever runs the server)
                     }
+                    if model.me?.pcAdmin == true {
+                        NavigationLink("Admin") { AdminView() }     // (an admin of the PC app: its status and queue)
+                    }
                     if let name = model.me?.name, !name.isEmpty, !model.needSignIn {
                         SignOutButton()
                     }
