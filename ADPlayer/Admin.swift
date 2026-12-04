@@ -9,11 +9,11 @@ struct AdminView: View {
     var body: some View { AdminScreenView(target: "admin") }
 }
 
-private typealias JSON = [String: Any]
+typealias AdminJSON = [String: Any]
 
-private func str(_ o: JSON, _ k: String) -> String { (o[k] as? String) ?? "" }
-private func objs(_ o: JSON, _ k: String) -> [JSON] { (o[k] as? [JSON]) ?? [] }
-private func pairs(_ o: JSON, _ k: String) -> [(String, String)] {
+private func str(_ o: AdminJSON, _ k: String) -> String { (o[k] as? String) ?? "" }
+private func objs(_ o: AdminJSON, _ k: String) -> [AdminJSON] { (o[k] as? [AdminJSON]) ?? [] }
+private func pairs(_ o: AdminJSON, _ k: String) -> [(String, String)] {
     ((o[k] as? [[Any]]) ?? []).compactMap { a in a.count >= 2 ? ("\(a[0])", "\(a[1])") : nil }
 }
 
@@ -28,7 +28,7 @@ private func withParam(_ target: String, _ param: String, _ value: String) -> St
 struct AdminScreenView: View {
     @EnvironmentObject var model: AppModel
     @State var target: String
-    @State private var s: JSON?
+    @State private var s: AdminJSON?
     @State private var problem = ""
     @State private var ask: AdminAsk?
     @State private var poke = 0
@@ -36,7 +36,7 @@ struct AdminScreenView: View {
 
     struct AdminAsk: Identifiable {
         let id = UUID()
-        let action: JSON
+        let action: AdminJSON
         let extra: [String: String]
     }
 
@@ -44,7 +44,7 @@ struct AdminScreenView: View {
         List {
             if let s = s {
                 if !problem.isEmpty { Text(problem).foregroundColor(.orange) }
-                if let sr = s["search"] as? JSON {
+                if let sr = s["search"] as? AdminJSON {
                     HStack {
                         TextField(str(sr, "label"), text: $search).submitLabel(.search).onSubmit { go(str(sr, "param")) }
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -88,11 +88,11 @@ struct AdminScreenView: View {
         }
         do {
             let data = try await api.raw("api/admin/screen", q)
-            let o = (try? JSONSerialization.jsonObject(with: data)) as? JSON
+            let o = (try? JSONSerialization.jsonObject(with: data)) as? AdminJSON
             if let e = o?["error"] as? String, !e.isEmpty { problem = e }
             else if let o = o {
                 problem = ""; s = o
-                if let sr = o["search"] as? JSON, search.isEmpty { search = str(sr, "value") }
+                if let sr = o["search"] as? AdminJSON, search.isEmpty { search = str(sr, "value") }
             }
             else { problem = "The PC's app doesn't offer this yet (it needs the new version of the app on the PC)." }
         } catch {
@@ -100,9 +100,9 @@ struct AdminScreenView: View {
         }
     }
 
-    private func send(_ a: JSON, _ extra: [String: String] = [:]) {
+    private func send(_ a: AdminJSON, _ extra: [String: String] = [:]) {
         var form: [String: String] = [:]
-        for (k, v) in (a["form"] as? JSON) ?? [:] { form[k] = "\(v)" }
+        for (k, v) in (a["form"] as? AdminJSON) ?? [:] { form[k] = "\(v)" }
         for (k, v) in extra { form[k] = v }
         let path = String(str(a, "post").drop(while: { $0 == "/" }))
         Task {
@@ -111,13 +111,13 @@ struct AdminScreenView: View {
         }
     }
 
-    private func press(_ a: JSON) {
+    private func press(_ a: AdminJSON) {
         if !str(a, "confirm").isEmpty { ask = AdminAsk(action: a, extra: [:]) } else { send(a) }
     }
 
     // MARK: the parts
 
-    @ViewBuilder private func button(_ a: JSON) -> some View {
+    @ViewBuilder private func button(_ a: AdminJSON) -> some View {
         let scr = str(a, "screen")
         if !scr.isEmpty {
             NavigationLink(str(a, "label")) { AdminScreenView(target: scr) }
@@ -140,7 +140,7 @@ struct AdminScreenView: View {
         }
     }
 
-    @ViewBuilder private func field(_ f: JSON) -> some View {
+    @ViewBuilder private func field(_ f: AdminJSON) -> some View {
         let name = str(f, "name")
         if str(f, "kind") == "bool" {
             Toggle(str(f, "label"), isOn: Binding(get: { (f["value"] as? Bool) ?? false },
@@ -152,7 +152,7 @@ struct AdminScreenView: View {
         }
     }
 
-    @ViewBuilder private func block(_ b: JSON) -> some View {
+    @ViewBuilder private func block(_ b: AdminJSON) -> some View {
         switch str(b, "t") {
         case "h":
             Text(str(b, "text")).font(.headline).padding(.top, 6).accessibilityAddTraits(.isHeader)
