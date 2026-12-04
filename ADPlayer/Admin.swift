@@ -27,6 +27,7 @@ private func withParam(_ target: String, _ param: String, _ value: String) -> St
 
 struct AdminScreenView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State var target: String
     @State private var s: AdminJSON?
     @State private var problem = ""
@@ -68,7 +69,7 @@ struct AdminScreenView: View {
         }
         .alert(item: $ask) { a in
             Alert(title: Text(str(a.action, "label")), message: Text(str(a.action, "confirm")),
-                  primaryButton: .destructive(Text("Yes")) { send(a.action, a.extra) }, secondaryButton: .cancel(Text("No")))
+                  primaryButton: .destructive(Text("Yes")) { send(a.action) }, secondaryButton: .cancel(Text("No")))
         }
     }
 
@@ -100,14 +101,34 @@ struct AdminScreenView: View {
         }
     }
 
-    private func send(_ a: AdminJSON, _ extra: [String: String] = [:]) {
-        var form: [String: String] = [:]
-        for (k, v) in (a["form"] as? AdminJSON) ?? [:] { form[k] = "\(v)" }
-        for (k, v) in extra { form[k] = v }
+    /// value: a field's new value (true/false, text, or a list for "checks"); nil for a button.
+    private func send(_ a: AdminJSON, _ value: Any? = nil) {
         let path = String(str(a, "post").drop(while: { $0 == "/" }))
+        let back = str(a, "after") == "back"
         Task {
-            if let api = model.api { model.say(await api.adminPost(path, form)) }
-            poke += 1                       // this screen again straight away
+            guard let api = model.api else { return }
+            let r: (String, Bool)
+            if let body = a["body"] as? AdminJSON {
+                // JSON: "$value" in it is the field's value
+                func fill(_ x: Any) -> Any {
+                    if let t = x as? String, t == "$value" { return value ?? NSNull() }
+                    if let o = x as? AdminJSON { return o.mapValues { fill($0) } }
+                    if let l = x as? [Any] { return l.map { fill($0) } }
+                    return x
+                }
+                r = await api.adminPost(path, json: fill(body))
+            } else {
+                var form: [String: String] = [:]
+                for (k, v) in (a["form"] as? AdminJSON) ?? [:] { form[k] = "\(v)" }
+                if let v = value, !str(a, "name").isEmpty {
+                    if let b = v as? Bool { form[str(a, "name")] = b ? "1" : "0" }
+                    else if let l = v as? [String] { form[str(a, "name")] = l.joined(separator: ",") }
+                    else { form[str(a, "name")] = "\(v)" }
+                }
+                r = await api.adminPostForm(path, form)
+            }
+            model.say(r.0)
+            if r.1 && back { dismiss() } else { poke += 1 }       // (this screen again straight away)
         }
     }
 
@@ -141,15 +162,31 @@ struct AdminScreenView: View {
     }
 
     @ViewBuilder private func field(_ f: AdminJSON) -> some View {
-        let name = str(f, "name")
-        if str(f, "kind") == "bool" {
-            Toggle(str(f, "label"), isOn: Binding(get: { (f["value"] as? Bool) ?? false },
-                                                 set: { send(f, [name: $0 ? "1" : "0"]) }))
-        } else if str(f, "kind") == "choice" {
-            Picker(str(f, "label"), selection: Binding(get: { "\(f["value"] ?? "")" }, set: { send(f, [name: $0]) })) {
+        switch str(f, "kind") {
+        case "bool":
+            Toggle(str(f, "label"), isOn: Binding(get: { (f["value"] as? Bool) ?? false }, set: { send(f, $0) }))
+        case "choice":
+            Picker(str(f, "label"), selection: Binding(get: { "\(f["value"] ?? "")" }, set: { send(f, $0) })) {
                 ForEach(pairs(f, "options"), id: \.0) { o in Text(o.1).tag(o.0) }
             }
+        case "text":
+            AdminTextField(label: str(f, "label"), value: str(f, "value"), secret: (f["secret"] as? Bool) ?? false,
+                           number: (f["number"] as? Bool) ?? false) { send(f, $0) }
+        case "checks":
+            let cur = (f["value"] as? [String]) ?? []
+            VStack(alignment: .leading) {
+                Text(str(f, "label")).font(.subheadline).foregroundColor(.secondary)
+                ForEach(pairs(f, "options"), id: \.0) { o in
+                    let on = cur.contains { $0.caseInsensitiveCompare(o.0) == .orderedSame }
+                    Toggle(o.1, isOn: Binding(get: { on }, set: { now in
+                        send(f, now ? cur + [o.0] : cur.filter { $0.caseInsensitiveCompare(o.0) != .orderedSame })
+                    }))
+                }
+            }
+        default:
+            EmptyView()
         }
+        if !str(f, "help").isEmpty { Text(str(f, "help")).font(.footnote).foregroundColor(.secondary) }
     }
 
     @ViewBuilder private func block(_ b: AdminJSON) -> some View {
@@ -197,6 +234,27 @@ struct AdminScreenView: View {
         default:
             EmptyView()
         }
+    }
+}
+/// A text box in an admin screen, saved with its own button.
+struct AdminTextField: View {
+    let label: String
+    let value: String
+    let secret: Bool
+    let number: Bool
+    let save: (String) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            if secret { SecureField(label, text: $text) } else {
+                TextField(label, text: $text).keyboardType(number ? .decimalPad : .default)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            Button("Save") { save(text.trimmingCharacters(in: .whitespaces)) }.buttonStyle(.bordered)
+                .accessibilityLabel("Save \(label)")
+        }
+        .onAppear { text = value }
     }
 }
 #endif

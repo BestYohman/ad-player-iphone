@@ -3,6 +3,14 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.16.0 - 2026-12-04
+- **Admin: the Library** (Settings, Admin - for the PC's admins), as the app's own screens:
+  - Every movie and show, with search, With AD / Missing AD, Movies / TV, and four orders.
+  - A movie: its details and AD, Search AudioVault and Screen Lounge (pick a version to download), redo with the saved AD file, describe with AI, remove an AD track that has no description, redo or delete AI AD, allow stereo.
+  - A show: each season and its episodes - get AD from Dropbox, redo with the saved file, describe with AI, remove the AD track - for one episode or all without AD; search AudioVault for a season or the whole show; the show's Dropbox link (paste it, or find it on Screen Lounge).
+  - Unfinished downloads, the AD sync check (start, pause, fix), Redo for 5.1 AD and Recorded TV.
+- The admin screens can now have text boxes and tick lists, so the rest of the admin (Settings) comes with the PC's own update.
+
 ## 1.15.0 - 2026-12-04
 - **More of the admin in the app** (Settings, Admin - for the PC's admins), still as the app's own screens. Admin opens a menu:
   - **Status and queue**, as before.

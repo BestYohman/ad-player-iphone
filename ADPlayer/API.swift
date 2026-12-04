@@ -175,23 +175,40 @@ struct API {
         catch let e as URLError { throw API.explain(e) }
     }
 
-    /// An admin button on the PC: what it says (or why it can't), whatever the answer's status.
-    func adminPost(_ path: String, _ form: [String: String]) async -> String {
+    /// An admin button on the PC (a form): what it says (or why it can't), whatever the answer's status; and whether it went.
+    func adminPostForm(_ path: String, _ form: [String: String]) async -> (String, Bool) {
+        var body = URLComponents()
+        body.queryItems = form.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let data = (body.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
+        return await adminSend(path, data, "application/x-www-form-urlencoded; charset=utf-8")
+    }
+
+    /// The same, sending JSON (the PC's addresses that read JSON).
+    func adminPost(_ path: String, json: Any) async -> (String, Bool) {
+        let data = try? JSONSerialization.data(withJSONObject: json)
+        return await adminSend(path, data, "application/json")
+    }
+
+    /// (kept for the first Admin screen's calls)
+    func adminPost(_ path: String, _ form: [String: String]) async -> String { await adminPostForm(path, form).0 }
+
+    private func adminSend(_ path: String, _ body: Data?, _ type: String) async -> (String, Bool) {
         var request = URLRequest(url: url(path))
         request.httpMethod = "POST"
         if !API.token.isEmpty { request.setValue(API.token, forHTTPHeaderField: "X-ADP-Token") }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpShouldHandleCookies = false
-        request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        var body = URLComponents()
-        body.queryItems = form.map { URLQueryItem(name: $0.key, value: $0.value) }
-        request.httpBody = (body.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
+        request.setValue(type, forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
         do {
-            let (data, _) = try await API.session.data(for: request)
+            let (data, resp) = try await API.session.data(for: request)
+            let ok = ((resp as? HTTPURLResponse)?.statusCode ?? 500) < 400
             let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            return (o?["error"] as? String) ?? (o?["message"] as? String) ?? "Done."
+            if let e = o?["error"] as? String, !e.isEmpty { return (e, false) }
+            let m = (o?["message"] as? String) ?? (String(data: data, encoding: .utf8).map { $0.count < 200 && !$0.contains("<") ? $0 : "" } ?? "")
+            return (m.isEmpty ? "Done." : m, ok)
         } catch {
-            return "Couldn't reach the PC."
+            return ("Couldn't reach the PC.", false)
         }
     }
 
