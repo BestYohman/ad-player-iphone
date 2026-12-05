@@ -1,0 +1,6 @@
+ADPlayer/Together.swift:225:18: error: cannot assign value of type 'Double' to type 'Date'
+ADPlayer/Together.swift:363:12: error: cannot convert value of type 'Date?' to expected argument type 'Int'
+ADPlayer/Together.swift:364:28: error: cannot convert value of type 'Date?' to expected argument type 'Double'
+ADPlayer/Together.swift:366:22: error: cannot assign value of type 'Int' to type 'Date'
+ADPlayer/Together.swift:56:17: error: invalid redeclaration of 'seekAt'
+ADPlayer/Together.swift:57:17: error: invalid redeclaration of 'seekCost'
