@@ -5,6 +5,9 @@ name: Build the iPhone app
 on:
   push:
     branches: [main, dev]      # dev: build only (to check the code), nothing is published
+    paths-ignore:              # (a change to the TestFlight upload alone doesn't rebuild or republish this)
+      - ".github/workflows/testflight.yml"
+      - ".github/scripts/**"
   workflow_dispatch:
 
 concurrency:
