@@ -77,7 +77,9 @@ extension AppModel {
     /// The PC's TVs, then the Cast devices this phone found, then AirPlay.
     func allDevices() -> [Device] {
         var all = serverDevices
-        all += CastHub.shared.found.map { Device(id: "cast:" + $0.id, name: $0.name + " (Cast)", user: nil, playing: nil, last: nil, pair: nil) }
+        // (a TV with the AD Player on it is listed once, as the AD Player: its Cast entry is left off, by its name)
+        let adtvs = Set(serverDevices.filter { $0.adplayer == true }.map { $0.name.components(separatedBy: " – AD Player").first?.lowercased() ?? "" })
+        all += CastHub.shared.found.filter { !adtvs.contains($0.name.lowercased()) }.map { Device(id: "cast:" + $0.id, name: $0.name + " (Cast)", user: nil, playing: nil, last: nil, pair: nil) }
         if let c = cst, isCast, !all.contains(where: { $0.id == target }), c.ready {
             all.append(Device(id: target, name: castName + " (Cast)", user: nil, playing: nil, last: nil, pair: nil))   // (casting: kept while the list catches up)
         }

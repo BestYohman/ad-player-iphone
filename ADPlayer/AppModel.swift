@@ -524,7 +524,7 @@ final class AppModel: ObservableObject {
             restoredOnce = true
             if announce {
                 let n = devices.count
-                say(n == 0 ? "No TVs found. Open Emby or Moonfin on the TV, then refresh the TV list."
+                say(n == 0 ? "No TVs found. Open the AD Player (or Emby or Moonfin) on the TV, then refresh the TV list."
                            : "\(n) TV\(n == 1 ? "" : "s") found.")
             }
         } catch {
@@ -541,7 +541,7 @@ final class AppModel: ObservableObject {
         } else {
             target = AppModel.phoneID
             if tellIfMissing {
-                message = "\(AppModel.baseName(name)) isn't connected right now, so this phone is chosen. Open Emby or Moonfin on the TV, then refresh the TV list."
+                message = "\(AppModel.baseName(name)) isn't connected right now, so this phone is chosen. Open the AD Player (or Emby or Moonfin) on the TV, then refresh the TV list."
             }
         }
     }

@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.18.0 - 2026-12-05
+- **Play on a TV's AD Player.** A TV with the AD Player app on it is listed once under Play on, as "<TV> – AD Player" (its Cast entry is left off). Choosing it, the AD Player opens on the TV by itself, full screen, and plays it there - never in Emby; this phone is its remote. Needs the PC's 2.50.0, and AD Player for Android 1.23.0 on the TV.
+
 ## 1.17.2 - 2026-12-05
 - **On TestFlight.** The app is now also sent to TestFlight with every new version, signed with your Apple developer account: install it from the TestFlight app - no more re-signing every 7 days with Sideloadly. (The Sideloadly download stays under Releases for now.)
 

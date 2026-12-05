@@ -535,6 +535,9 @@ struct Device: Decodable, Identifiable, Hashable {
     /// (PC 2.44.0) when this person last played on it (seconds), and an Apple TV that has to be paired first
     let last: Double?
     let pair: Bool?
+    /// (PC 2.50.0) a TV with the AD Player app on it (it opens by itself and plays there), and its address
+    var adplayer: Bool? = nil
+    var ip: String? = nil
 }
 
 struct DevicesResponse: Decodable {
