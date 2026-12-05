@@ -53,8 +53,6 @@ final class Together: ObservableObject {
     private var aheadTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     private var lastSeek = 0.0
-    private var seekAt = 0.0                // when it last jumped (how long loading there takes is learnt from it)
-    private var seekCost = 0.5              // seconds this phone takes to be ready after a jump (longer on mobile data)
 
     let cid: String = {
         if let c = UserDefaults.standard.string(forKey: "cid"), !c.isEmpty { return c }
@@ -222,7 +220,6 @@ final class Together: ObservableObject {
     private func syncSeek(_ t: Double) {
         if mono - lastSeek < 1.2 { return }
         lastSeek = mono
-        seekAt = mono
         seek(t)
     }
 
@@ -359,11 +356,6 @@ final class Together: ObservableObject {
         if readyIseq != iseqLoaded {
             if mediaRate != 0 { pause() }
             return
-        }
-        if seekAt > 0 && mediaReady && !loading {
-            let c = mono - seekAt
-            if c >= 0 && c < 30 { seekCost = min(6, max(0.2, seekCost * 0.6 + c * 0.4)) }
-            seekAt = 0
         }
         let go = going(r) && !held
         let tg = target(r)
