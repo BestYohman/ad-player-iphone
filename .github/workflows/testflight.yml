@@ -1,0 +1,126 @@
+# Sends the iPhone app to TestFlight every time a version is published (a push to main), or when you press
+# "Run workflow". It signs with your Apple developer account through the App Store Connect API key in this
+# repository's secrets (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID) - Apple's cloud signing makes the
+# certificate and profile, so no Mac is needed. The Bundle ID is the one of the app called "AD Player" in App Store
+# Connect. A build shows up in TestFlight about 15-30 minutes after it's uploaded.
+name: TestFlight (iPhone)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  APP_NAME: AD Player
+
+jobs:
+  upload:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The Apple keys are there
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          miss=""
+          for k in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do [ -n "${!k}" ] || miss="$miss $k"; done
+          if [ -n "$miss" ]; then echo "::error::Missing repository secret(s):$miss"; exit 1; fi
+          # the key file (only on this Mac, for this run)
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/AuthKey.p8" || { echo "::error::ASC_KEY_P8 doesn't look like the .p8 file's text (it should start with -----BEGIN PRIVATE KEY-----)"; exit 1; }
+
+      # a fixed XcodeGen version (checked), as in the main build
+      - name: Install XcodeGen 2.44.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Make the Xcode project
+        run: xcodegen generate
+
+      - name: The app's Bundle ID in App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q "pyjwt[crypto]==2.10.1"
+          BID=$(ASC_KEY_FILE="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/py/bin/python" .github/scripts/asc_bundle_id.py "$APP_NAME")
+          echo "Bundle ID: $BID"
+          echo "BID=$BID" >> "$GITHUB_ENV"
+
+      - name: Archive (signed with your account)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          # the build number: this workflow's run number, above the sideloaded builds' numbers
+          BUILD=$((1000 + ${{ github.run_number }}))
+          echo "Build number: $BUILD"
+          xcodebuild -project ADPlayer.xcodeproj -scheme ADPlayer -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/ADPlayer.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="$BID" CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="Apple Development" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            archive 2>&1 | tee archive.log | grep -E "error:|warning: .*sign|ARCHIVE" || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+
+      - name: Send it to App Store Connect (TestFlight)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/ADPlayer.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee export.log | grep -E "error|Upload|EXPORT" || true
+          grep -q "EXPORT SUCCEEDED" export.log
+          V=$(grep -m1 'CFBundleShortVersionString' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "### AD Player $V (build $((1000 + ${{ github.run_number }}))) was sent to TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "It appears in App Store Connect > TestFlight in about 15-30 minutes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: List the errors (copy these to Claude)
+        if: failure()
+        run: |
+          {
+            echo "## Errors"
+            echo '```'
+            cat archive.log export.log 2>/dev/null | grep -iE "error|failed|denied|not found|requires" | grep -v "^\s*$" | sort -u | head -60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

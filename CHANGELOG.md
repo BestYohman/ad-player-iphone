@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.17.2 - 2026-12-05
+- **On TestFlight.** The app is now also sent to TestFlight with every new version, signed with your Apple developer account: install it from the TestFlight app - no more re-signing every 7 days with Sideloadly. (The Sideloadly download stays under Releases for now.)
+
 ## 1.17.1 - 2026-12-04
 - Play together: joining even a third of a second behind the others now makes the one jump to them (before, under a second and a half was caught up slowly, with an echo at the start). Needs the PC's 2.49.2.
 

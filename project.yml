@@ -14,8 +14,11 @@ targets:
       path: ADPlayer/Info.plist
       properties:
         CFBundleDisplayName: AD Player
-        CFBundleShortVersionString: "1.17.1"
-        CFBundleVersion: "12"
+        CFBundleShortVersionString: "1.17.2"
+        # (the build number: set by each build - TestFlight needs a new one for every upload)
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # only the standard encryption of HTTPS: TestFlight doesn't ask about export rules for each build
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -32,6 +35,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.home.adplayer
+        CURRENT_PROJECT_VERSION: "12"
         PRODUCT_NAME: ADPlayer
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
@@ -95,6 +99,13 @@ targets:
         TEST_TARGET_NAME: ADPlayerTV
         CODE_SIGNING_ALLOWED: NO
 schemes:
+  # (the iPhone app's own scheme: TestFlight builds are made from an archive, which needs one)
+  ADPlayer:
+    build:
+      targets:
+        ADPlayer: all
+    archive:
+      config: Release
   ADPlayerTV:
     build:
       targets:
