@@ -364,7 +364,7 @@ final class Together: ObservableObject {
         if js != jseq {
             jseq = js
             waitingAhead = false; fixing = false; stopTimers(); lastSeek = 0
-            if go && diff < -0.5 {
+            if go && diff < -0.3 {
                 // joining while the others are playing (or back after losing signal): it goes a little ahead of them -
                 // by how long loading takes it there - and waits for them at that spot, so it starts with them in one go
                 let lead = min(8, max(1 + 6 * rtt, seekCost * 1.3 + 0.3 + rtt))

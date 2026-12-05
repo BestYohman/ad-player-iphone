@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.17.1 - 2026-12-04
+- Play together: joining even a third of a second behind the others now makes the one jump to them (before, under a second and a half was caught up slowly, with an echo at the start). Needs the PC's 2.49.2.
+
 ## 1.17.0 - 2026-12-04
 - **Play together: joining in one go.** Joining while the others are playing, the iPhone goes a little ahead of them (by how long loading takes it - longer on mobile data) and starts right as they get there, instead of jumping two or three times and landing behind each time (the echo at the start).
 - Play together: the ping is only sent once it has been measured, and the PC's log names the iPhone ("Ann's iPhone").
