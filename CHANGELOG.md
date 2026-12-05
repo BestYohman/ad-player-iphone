@@ -3,6 +3,10 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.17.0 - 2026-12-04
+- **Play together: joining in one go.** Joining while the others are playing, the iPhone goes a little ahead of them (by how long loading takes it - longer on mobile data) and starts right as they get there, instead of jumping two or three times and landing behind each time (the echo at the start).
+- Play together: the ping is only sent once it has been measured, and the PC's log names the iPhone ("Ann's iPhone").
+
 ## 1.16.0 - 2026-12-04
 - **Admin: the Library** (Settings, Admin - for the PC's admins), as the app's own screens:
   - Every movie and show, with search, With AD / Missing AD, Movies / TV, and four orders.

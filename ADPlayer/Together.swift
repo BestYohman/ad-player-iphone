@@ -53,6 +53,8 @@ final class Together: ObservableObject {
     private var aheadTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     private var lastSeek = 0.0
+    private var seekAt = 0.0                // when it last jumped (how long loading there takes is learnt from it)
+    private var seekCost = 0.5              // seconds this phone takes to be ready after a jump (longer on mobile data)
 
     let cid: String = {
         if let c = UserDefaults.standard.string(forKey: "cid"), !c.isEmpty { return c }
@@ -81,7 +83,7 @@ final class Together: ObservableObject {
             do {
                 let r = try await api.post("api/play/together/start",
                                            ["cid": cid, "kind": "video", "item": item.id, "pos": String(format: "%.1f", pos),
-                                            "mode": "audio", "title": item.label, "invite": ""], as: Room.self)
+                                            "mode": "audio", "title": item.label, "invite": "", "dev": "iPhone"], as: Room.self)
                 self.begin(r)
                 self.say("Ready to play \(r.title ?? item.label) together. Choose who to invite. When they join it starts by itself - or press Play to start now.")
                 await self.inviteOpen(first: true)
@@ -103,7 +105,7 @@ final class Together: ObservableObject {
                 if b.duration > 0 && pos >= b.duration - 2 { pos = 0 }
                 let r = try await api.post("api/play/together/start",
                                            ["cid": cid, "kind": "book", "item": id, "pos": String(format: "%.1f", pos),
-                                            "mode": "audio", "title": b.title, "invite": ""], as: Room.self)
+                                            "mode": "audio", "title": b.title, "invite": "", "dev": "iPhone"], as: Room.self)
                 self.begin(r)
                 self.say("Ready to listen to \(r.title ?? label) together. Choose who to invite. When they join it starts by itself - or press Play to start now.")
                 await self.inviteOpen(first: true)
@@ -119,7 +121,7 @@ final class Together: ObservableObject {
         say("Joining.")
         Task {
             do {
-                let r = try await api.post("api/play/together/join", ["cid": cid, "room": invite.id, "mode": "audio"], as: Room.self)
+                let r = try await api.post("api/play/together/join", ["cid": cid, "room": invite.id, "mode": "audio", "dev": "iPhone"], as: Room.self)
                 self.begin(r)
                 let by = r.by ?? invite.by
                 self.say("Joined \(by): \(r.title ?? invite.title). " +
@@ -220,6 +222,7 @@ final class Together: ObservableObject {
     private func syncSeek(_ t: Double) {
         if mono - lastSeek < 1.2 { return }
         lastSeek = mono
+        seekAt = mono
         seek(t)
     }
 
@@ -235,9 +238,10 @@ final class Together: ObservableObject {
                     "ready": ready ? "1" : "0", "buf": isStuck ? "1" : "0", "iseq": String(iseqLoaded),
                     "sk": String(skips), "stl": String(stalls),
                     // which skip this phone has got to, and whether it is still loading there (the others wait for it)
-                    "jseq": String(jseq), "ld": (!ready || loading) ? "1" : "0",
-                    // how long a beat takes there and back, in seconds (the PC allows for it when it works out who is behind)
-                    "rtt": String(format: "%.3f", rtt)]
+                    "jseq": String(jseq), "ld": (!ready || loading) ? "1" : "0"]
+        // how long a beat takes there and back, in seconds (the PC allows for it when it works out who is behind) -
+        // only once it's been measured
+        if !samples.isEmpty { form["rtt"] = String(format: "%.3f", rtt) }
         // how far ahead (+) or behind (-) of the others this phone is, by the room's clock
         if ready, let r = room, (r.iseq ?? 0) == iseqLoaded, clocked(r), going(r), mediaRate != 0 {
             form["off"] = String(format: "%.3f", mediaTime - target(r))
@@ -356,15 +360,28 @@ final class Together: ObservableObject {
             if mediaRate != 0 { pause() }
             return
         }
+        if seekAt > 0 && mediaReady && !loading {
+            let c = mono - seekAt
+            if c >= 0 && c < 30 { seekCost = min(6, max(0.2, seekCost * 0.6 + c * 0.4)) }
+            seekAt = 0
+        }
         let go = going(r) && !held
         let tg = target(r)
         let diff = mediaTime - tg
         let js = r.jseq ?? 0
         if js != jseq {
-            // someone pressed back, forward, a chapter or the next episode: every phone goes there (the room waits
-            // while every phone gets there, then all start at the same moment)
             jseq = js
             waitingAhead = false; fixing = false; stopTimers(); lastSeek = 0
+            if go && diff < -0.5 {
+                // joining while the others are playing (or back after losing signal): it goes a little ahead of them -
+                // by how long loading takes it there - and waits for them at that spot, so it starts with them in one go
+                let lead = min(8, max(1 + 6 * rtt, seekCost * 1.3 + 0.3 + rtt))
+                syncSeek(tg + lead * base); waitingAhead = true
+                if mediaRate != 0 { pause() }
+                return
+            }
+            // someone pressed back, forward, a chapter or the next episode: every phone goes there (the room waits
+            // while every phone gets there, then all start at the same moment)
             if abs(diff) > 0.5 { syncSeek(tg) }
             if go { play(rate: base) } else if mediaRate != 0 { pause() }
             return
@@ -593,7 +610,7 @@ final class Together: ObservableObject {
         let id = roomID
         Task {
             do {
-                let r = try await api.post("api/play/together/join", ["cid": self.cid, "room": id, "mode": "audio"], as: Room.self)
+                let r = try await api.post("api/play/together/join", ["cid": self.cid, "room": id, "mode": "audio", "dev": "iPhone"], as: Room.self)
                 guard self.roomID == id else { return }
                 self.rejoining = false
                 if r.gone == true || r.id == nil { self.end(msg); return }
