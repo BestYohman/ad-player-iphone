@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.20.0 - 2026-12-06
+- **HEVC video as it is.** Watching on the iPhone (and the Apple TV), a file whose video is HEVC (10-bit) comes as it is - nothing is converted on the PC, so it starts sooner and doesn't stall when the PC is busy. The PC only does it when the file fits the quality being used (with room to spare away from home); otherwise it's converted as before. If it doesn't play, the device goes back to the converted video by itself, from where it was. Needs the PC's 2.54.0.
+
 ## 1.19.0 - 2026-12-06
 - **Back to the season.** While an episode plays, Now playing has "Back to <show>, Season <n>" at the top (VoiceOver's escape, the two-finger scrub, does the same): it opens that season's episodes with VoiceOver on the one playing, and it carries on playing. With no vision, an episode that finishes on the phone leaves you on its season's episodes.
 - **Watched.** "Mark as watched" / "Mark as not watched" on episodes and movies (a VoiceOver action on the row, and a button), and on a season for every episode in it. Stopping in the last tenth of an episode or movie (the end credits) marks it watched, as Emby does.
