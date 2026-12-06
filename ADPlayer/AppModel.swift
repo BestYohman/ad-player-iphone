@@ -597,7 +597,7 @@ final class AppModel: ObservableObject {
     var npGoing = Date.distantPast
 
     var playingItemID: String? {
-        if isPhone { return book.active ? nil : phone.currentItemID }
+        if isPhone { return book.active || !phone.active ? nil : phone.currentItemID }
         guard let s = tvState.status, s.playing, s.book != true else { return nil }
         return s.itemID
     }
@@ -631,7 +631,7 @@ final class AppModel: ObservableObject {
         npLast = nil
         if book.active {
             together.startBook(id: book.bookID, label: book.title, resume: false, at: book.position)
-        } else if let id = phone.currentItemID {
+        } else if phone.active, let id = phone.currentItemID {
             let pos = phone.position
             together.startShow(Item(id: id, type: nil, label: phone.title, length: nil, played: nil, resume: "here",
                                     resumeTicks: pos * 10_000_000, hasAD: nil), resume: true)
