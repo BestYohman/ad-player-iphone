@@ -416,6 +416,11 @@ struct HomeView: View {
                 }
             }
             .navigationTitle("AD Player")
+            .navigationDestination(isPresented: Binding(get: { model.seasonWant != nil }, set: { if !$0 { model.seasonWant = nil } })) {
+                if let e = model.seasonWant {
+                    ItemListView(kind: "episodes", parent: e.seasonID, title: e.listTitle, focus: e.id)
+                }
+            }
             .navigationDestination(isPresented: Binding(get: { searchFor != nil }, set: { if !$0 { searchFor = nil } })) {
                 if let q = searchFor {
                     if shown == "books" { BookSearchView(initial: q) } else { SearchView(kind: "search_\(shown)", initial: q) }
@@ -528,8 +533,20 @@ struct ItemRow: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var offline = Offline.shared
     let item: Item
+    var focusMe = false
     @State private var favorite: Bool?
     @State private var requested: Bool?
+    @State private var playedNow: Bool?
+    @AccessibilityFocusState private var voHere: Bool
+
+    private var isPlayed: Bool { playedNow ?? (item.played ?? false) }
+    private var canWatch: Bool { item.type == "Episode" || item.type == "Movie" || item.type == "Season" }
+    private var watchName: String { isPlayed ? "Mark as not watched" : "Mark as watched" }
+
+    private func toggleWatched() {
+        let on = !isPlayed
+        Task { if let m = await model.setPlayed(item, on: on) { playedNow = on; model.announce(m) } }
+    }
 
     private var fav: Bool { favorite ?? (item.favorite ?? false) }
     private var asked: Bool { requested ?? (item.requested ?? false) }
@@ -565,9 +582,10 @@ struct ItemRow: View {
                     .accessibilityHidden(true)
             }
         case "Season":
-            NavigationLink(item.spoken) {
+            NavigationLink(item.spoken + (playedNow == true && item.played != true ? ", watched" : "")) {
                 ItemListView(kind: "episodes", parent: item.id, title: item.label)
             }
+            .voiceOverAction(watchName + ", every episode") { toggleWatched() }
         default:
             // one VoiceOver stop: the row plays it; the buttons beside it are actions (swipe up or down)
             VStack(alignment: .leading, spacing: 6) {
@@ -579,9 +597,12 @@ struct ItemRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(rowLabel)
+                .accessibilityLabel(rowLabel + (playedNow == nil ? "" : (isPlayed ? ", watched" : ", not watched")))
                 .accessibilityHint(item.canResume ? "Plays from where you left off." : "Plays it.")
+                .accessibilityFocused($voHere)
+                .task { if focusMe { try? await Task.sleep(nanoseconds: 600_000_000); voHere = true } }
                 .voiceOverAction("Play together") { model.play(item, resume: true, together: true) }
+                .voiceOverAction(watchName, if: canWatch) { toggleWatched() }
                 .voiceOverAction("Start over", if: item.canResume) { model.play(item, resume: false) }
                 .voiceOverAction(DownloadButton.text(offline, offline.find(item.id, "audio")), if: downloadable) { download() }
                 .voiceOverAction(favoriteName, if: canFavorite) { toggleFavorite() }
@@ -596,6 +617,10 @@ struct ItemRow: View {
                         }
                         if downloadable {
                             DownloadButton(offline: offline, id: item.id, kind: "audio", label: item.label) { download() }
+                        }
+                        if canWatch {
+                            Button(watchName) { toggleWatched() }
+                                .buttonStyle(.bordered)
                         }
                         actionButtons
                     }
@@ -650,12 +675,15 @@ struct ItemListView: View {
     @State private var view: ListView
     @State private var loadedAt: Date?
     @State private var showSort = false
+    /// The row VoiceOver starts on (the episode that was playing).
+    let focus: String?
 
-    init(kind: String, parent: String?, title: String, empty: String = "Nothing here.") {
+    init(kind: String, parent: String?, title: String, empty: String = "Nothing here.", focus: String? = nil) {
         self.kind = kind
         self.parent = parent
         self.title = title
         self.empty = empty
+        self.focus = focus
         // the saved sort and filters are there before the first load (so it loads once, and says nothing)
         _view = State(initialValue: ListView.applies(kind) ? ListView.load(kind) : ListView())
     }
@@ -679,7 +707,7 @@ struct ItemListView: View {
                     Text(sortable && view.filtersOn > 0 ? "Nothing matches these filters." : empty)
                 }
                 ForEach(items) { item in
-                    ItemRow(item: item)
+                    ItemRow(item: item, focusMe: item.id == focus)
                 }
             }
         }
@@ -993,21 +1021,28 @@ struct NowPlayingView: View {
     var body: some View {
         NavigationStack {
             List {
+                if model.sight == "none", let e = model.npEp {      // (the list layout: the season's list opens under it)
+                    Section { Button(e.backLabel) { model.seasonGo(e) } }
+                }
                 if together.active {
                     TogetherControls(together: together, book: book, phone: phone)
                 } else {
                     soloControls
                 }
                 Section {
+                    if model.isPhone && !together.active && (phone.active || book.active) {
+                        Button("Play together") { model.playTogetherNow() }
+                    }
                     Button("Where am I?") { model.whereAmI() }
                     Button("Find something else") { model.showPlayer = false }
                 }
             }
+            .task(id: "\(phone.currentItemID ?? "")|\(tv.status?.itemID ?? "")") { model.npEpSync() }
             .sheet(isPresented: Binding(get: { together.inviting != nil }, set: { if !$0 { together.inviting = nil } })) {
                 InvitePicker(together: together)
             }
             // VoiceOver's escape (two-finger scrub) closes it, like Find something else
-            .accessibilityAction(.escape) { model.showPlayer = false }
+            .accessibilityAction(.escape) { if model.sight == "none", let e = model.npEp { model.seasonGo(e) } else { model.showPlayer = false } }
             .navigationTitle("Now playing")
             .navigationBarTitleDisplayMode(.inline)
             .homeBar()

@@ -28,6 +28,8 @@ final class PhonePlayer: ObservableObject {
 
     private var player: AVPlayer?
     private var itemID: String?
+    /// What's loaded (for its show and season).
+    var currentItemID: String? { active ? itemID : nil }
     private var jobID: String?
     private var mediaPath: String?                    // the stream on the PC
     private var localFile: URL?                       // the whole track, once it's on the phone

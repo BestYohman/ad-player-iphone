@@ -174,6 +174,8 @@ final class AppModel: ObservableObject {
         phone.onEnded = { [weak self] in
             guard let self = self else { return }
             if self.isPhone && !self.book.active { self.showPlayer = false }
+            // with no vision: an episode that finished leaves you on its season's episodes
+            if self.sight == "none", let e = self.npLast, Date() > self.npGoing, !self.together.active { self.npLast = nil; self.seasonWant = e }
             self.soundIdle()
             Task { await self.loadContinue() }
         }
@@ -584,6 +586,70 @@ final class AppModel: ObservableObject {
         if !isPhone { target = AppModel.phoneID }
     }
 
+    // MARK: the episode playing: its season
+
+    /// The season to show (its episodes, the one that played picked out): "Back to ...", or the episode ended.
+    @Published var seasonWant: EpInfo?
+    @Published var npEp: EpInfo?
+    var npLast: EpInfo?
+    private var npEpFor = ""
+    /// Until when something new is being started (the end of what played then isn't "finished").
+    var npGoing = Date.distantPast
+
+    var playingItemID: String? {
+        if isPhone { return book.active ? nil : phone.currentItemID }
+        guard let s = tvState.status, s.playing, s.book != true else { return nil }
+        return s.itemID
+    }
+
+    func npEpSync() {
+        guard let id = playingItemID else { if npEp != nil { npEp = nil }; npEpFor = ""; return }
+        if id == npEpFor { return }
+        npEpFor = id
+        npEp = nil
+        guard let api = api else { return }
+        Task {
+            guard let d = try? await api.get("api/play/info", ["id": id], as: EpisodeInfo.self), self.npEpFor == id else { return }
+            guard d.type == "Episode", let sid = d.seasonID, !sid.isEmpty, let ser = d.seriesID, !ser.isEmpty else { self.npLast = nil; return }
+            let name = (d.seasonName ?? "").isEmpty ? (d.se.map { "Season \($0)" } ?? "the season") : d.seasonName!
+            let e = EpInfo(id: id, seriesID: ser, seasonID: sid, series: d.seriesName ?? "", season: name)
+            self.npEp = e
+            self.npLast = e
+        }
+    }
+
+    /// That season's episodes, the episode picked out; what plays carries on.
+    func seasonGo(_ e: EpInfo) {
+        showPlayer = false
+        seasonWant = e
+    }
+
+    /// Playing alone on this phone: play together from where it is now.
+    func playTogetherNow() {
+        guard isPhone, !together.active else { return }
+        npGoing = Date().addingTimeInterval(3)
+        npLast = nil
+        if book.active {
+            together.startBook(id: book.bookID, label: book.title, resume: false, at: book.position)
+        } else if let id = phone.currentItemID {
+            let pos = phone.position
+            together.startShow(Item(id: id, type: nil, label: phone.title, length: nil, played: nil, resume: "here",
+                                    resumeTicks: pos * 10_000_000, hasAD: nil), resume: true)
+        } else {
+            say("Nothing is playing on this phone.")
+        }
+    }
+
+    /// Marked watched or not watched in Emby (a season: every episode in it).
+    func setPlayed(_ item: Item, on: Bool) async -> String? {
+        guard let api = api else { return nil }
+        do {
+            return try await api.post("api/play/played", ["item": item.id, "on": on ? "1" : "0"], as: MessageResponse.self).message
+        } catch {
+            say(error.localizedDescription); return nil
+        }
+    }
+
     /// Home at the bottom of each screen: back to the start (the lists close).
     @Published var homeToken = UUID()
     func goHome() {
@@ -715,6 +781,8 @@ final class AppModel: ObservableObject {
     // MARK: playing
 
     func play(_ item: Item, resume: Bool, together startTogether: Bool = false) {
+        npGoing = Date().addingTimeInterval(3)
+        npLast = nil
         if video.active { video.stop() }
         if startTogether {
             phoneForTogether()

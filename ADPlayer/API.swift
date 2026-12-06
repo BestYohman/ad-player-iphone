@@ -595,6 +595,35 @@ struct MessageResponse: Decodable {
     let message: String
 }
 
+/// An episode's show and season (from api/play/info), for "Back to <show>, Season <n>".
+struct EpisodeInfo: Decodable {
+    let type: String?
+    let seasonID: String?
+    let seriesID: String?
+    let seriesName: String?
+    let seasonName: String?
+    let se: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case type, se
+        case seasonID = "season_id"
+        case seriesID = "series_id"
+        case seriesName = "series_name"
+        case seasonName = "season_name"
+    }
+}
+
+/// The episode playing: its show and season.
+struct EpInfo: Hashable {
+    let id: String
+    let seriesID: String
+    let seasonID: String
+    let series: String
+    let season: String
+    var backLabel: String { "Back to " + (series.isEmpty ? "" : "\(series), ") + season }
+    var listTitle: String { (series.isEmpty ? "" : "\(series), ") + season }
+}
+
 struct NextResponse: Decodable {
     let item: Item?
 }
@@ -614,9 +643,12 @@ struct TVStatus: Decodable, Equatable {
     let bookID: String?
     let hasPrev: Bool?
     let sleepVal: String?
+    /// (what plays on the TV: its show and season, for "Back to ...")
+    var itemID: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case playing, paused, text, ad, title, book
+        case itemID = "item_id"
         case hasAD = "has_ad"
         case hasNext = "has_next"
         case posTicks = "pos_ticks"

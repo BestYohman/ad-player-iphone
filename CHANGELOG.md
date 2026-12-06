@@ -3,6 +3,12 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.19.0 - 2026-12-06
+- **Back to the season.** While an episode plays, Now playing has "Back to <show>, Season <n>" at the top (VoiceOver's escape, the two-finger scrub, does the same): it opens that season's episodes with VoiceOver on the one playing, and it carries on playing. With no vision, an episode that finishes on the phone leaves you on its season's episodes.
+- **Watched.** "Mark as watched" / "Mark as not watched" on episodes and movies (a VoiceOver action on the row, and a button), and on a season for every episode in it. Stopping in the last tenth of an episode or movie (the end credits) marks it watched, as Emby does.
+- **Play together while playing.** "Play together" in Now playing while you play alone on the phone: it carries on from where you are and asks who to invite.
+- Needs the PC's 2.53.0.
+
 ## 1.18.0 - 2026-12-05
 - **Play on a TV's AD Player.** A TV with the AD Player app on it is listed once under Play on, as "<TV> – AD Player" (its Cast entry is left off). Choosing it, the AD Player opens on the TV by itself, full screen, and plays it there - never in Emby; this phone is its remote. Needs the PC's 2.50.0, and AD Player for Android 1.23.0 on the TV.
 
