@@ -1,6 +1,5 @@
 import SwiftUI
 import AVFoundation
-import VideoToolbox
 
 // Shared by the iPhone and the Apple TV apps: the colours, the poster fields and the video.
 
@@ -97,10 +96,8 @@ struct VideoPrepare: Decodable {
     let resumeTicks: Double?
     let hasNext: Bool?
     let aidx: Int?
-    /// "hevc": the file's own video, as it is (nothing converted on the PC)
-    let video: String?
     enum CodingKeys: String, CodingKey {
-        case tok, url, title, aidx, video
+        case tok, url, title, aidx
         case runtimeTicks = "runtime_ticks"
         case resumeTicks = "resume_ticks"
         case hasNext = "has_next"
@@ -132,8 +129,6 @@ final class VideoModel: ObservableObject {
 
     private var statusObs: NSKeyValueObservation?
     private var failObs: NSObjectProtocol?
-    private var hevcObs: NSKeyValueObservation?
-    private(set) var hevc = false               // the file's own HEVC video, as it is
     /// Counts starts and stops: a start that's still asking the PC when another start or Stop comes is dropped.
     private var gen = 0
 
@@ -157,13 +152,11 @@ final class VideoModel: ObservableObject {
             do {
                 var f = ["item": it.id]
                 if let a = a { f["aidx"] = String(a) } else { f["aidx"] = "-3" }        // audio description first, when there is one
-                // an HEVC file's video as it is (this device decodes it in hardware; not once it didn't play here)
-                if !UserDefaults.standard.bool(forKey: "noHevc") && VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) { f["hevc"] = "1" }
                 let r = try await api.post("api/play/video/prepare", f, as: VideoPrepare.self)
                 guard g == self.gen else { if r.tok != self.tok { self.stopStream(r.tok) }; return }
                 guard let url = api.media(r.url) else { return }
                 if !self.tok.isEmpty && self.tok != r.tok { self.stopStream(self.tok) }
-                self.tok = r.tok; self.item = it; self.aidx = r.aidx; self.hevc = r.video == "hevc"
+                self.tok = r.tok; self.item = it; self.aidx = r.aidx
                 self.title = r.title ?? it.label
                 self.runtime = (r.runtimeTicks ?? 0) / 10_000_000
                 self.hasNext = r.hasNext ?? false
@@ -246,26 +239,8 @@ final class VideoModel: ObservableObject {
         }
         if let o = failObs { NotificationCenter.default.removeObserver(o) }
         failObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: pi, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                guard let self = self else { return }
-                if self.hevcBack() { return }
-                self.model?.say("The video stopped working. Press Stop, then start it again.")
-            }
+            Task { @MainActor in self?.model?.say("The video stopped working. Press Stop, then start it again.") }
         }
-        // (the file's own HEVC video that doesn't play here at all: the item fails as it starts)
-        hevcObs = pi.observe(\.status, options: [.new]) { [weak self] p, _ in
-            if p.status == .failed { Task { @MainActor in _ = self?.hevcBack() } }
-        }
-    }
-
-    /// The file's own HEVC video didn't play on this device: converted by the PC from now on, from where it was.
-    private func hevcBack() -> Bool {
-        guard hevc, let it = item else { return false }
-        hevc = false
-        UserDefaults.standard.set(true, forKey: "noHevc")
-        let at = player.currentTime().seconds
-        start(it, resume: false, aidx: aidx, at: at.isFinite && at > 1 ? at : nil, show: shown)
-        return true
     }
 
     private func ended() {
