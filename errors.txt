@@ -1,0 +1,3 @@
+ADPlayer/AppModel.swift:600:55: error: ambiguous use of 'currentItemID'
+ADPlayer/AppModel.swift:634:34: error: ambiguous use of 'currentItemID'
+ADPlayer/PhonePlayer.swift:83:9: error: invalid redeclaration of 'currentItemID'
