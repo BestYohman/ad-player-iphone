@@ -519,7 +519,7 @@ final class Together: ObservableObject {
             } else {
                 if i < 0 { i = 0 } else if now - ch[i].start < 5 && i > 0 { i -= 1 }
             }
-            control("seek", ["pos": String(format: "%.1f", ch[i].start)], okText: "Chapter \(i + 1) of \(ch.count): \(ch[i].title).")
+            control("seek", ["pos": String(format: "%.1f", ch[i].start)], okText: ch.spoken(i))
             return
         }
         if c == "next" { control("next") }

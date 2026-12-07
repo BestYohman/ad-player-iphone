@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.20.0 - 2026-12-06
+- **Audiobook chapters.** The opening and end credits aren't counted as chapters any more: the book's first real chapter is Chapter 1, and the credits are said by name ("Opening credits") - when playing, in the chapter list, when casting and playing together. Needs the PC's 2.55.0 (with an older PC it numbers every part, as before).
+
 ## 1.19.0 - 2026-12-06
 - **Back to the season.** While an episode plays, Now playing has "Back to <show>, Season <n>" at the top (VoiceOver's escape, the two-finger scrub, does the same): it opens that season's episodes with VoiceOver on the one playing, and it carries on playing. With no vision, an episode that finishes on the phone leaves you on its season's episodes.
 - **Watched.** "Mark as watched" / "Mark as not watched" on episodes and movies (a VoiceOver action on the row, and a button), and on a season for every episode in it. Stopping in the last tenth of an episode or movie (the end credits) marks it watched, as Emby does.

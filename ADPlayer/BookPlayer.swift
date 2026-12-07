@@ -137,7 +137,7 @@ final class BookPlayer: ObservableObject {
 
     func chapterSentence(_ pos: Double) -> String? {
         guard let i = chapterIndex(pos) else { return nil }
-        return "Chapter \(i + 1) of \(chapters.count): \(chapters[i].title)."
+        return chapters.spoken(i)
     }
 
     func chapterIndex(_ pos: Double) -> Int? {
@@ -631,7 +631,7 @@ final class BookPlayer: ObservableObject {
         if i + 1 >= chapters.count { if !quiet { say("This is the last chapter.") }; return }
         i += 1
         seek(to: chapters[i].start)
-        if !quiet { say("Chapter \(i + 1) of \(chapters.count): \(chapters[i].title).") }
+        if !quiet { say(chapters.spoken(i)) }
         lastSave = Date.distantPast                         // saved on the next tick
     }
 
@@ -643,7 +643,7 @@ final class BookPlayer: ObservableObject {
         var i = chapterIndex(pos) ?? 0
         if pos - chapters[i].start < 5 && i > 0 { i -= 1 }
         seek(to: chapters[i].start)
-        if !quiet { say("Chapter \(i + 1) of \(chapters.count): \(chapters[i].title).") }
+        if !quiet { say(chapters.spoken(i)) }
         lastSave = Date.distantPast
     }
 

@@ -679,9 +679,12 @@ struct BookItem: Decodable, Identifiable, Hashable {
     let bookTitle: String?
     let start: Double?
     let at: String?
+    /// A chapter's number (none for the credits - `credits`)
+    var num: Int? = nil
+    var credits: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, type, label, author, narrator, series, length, chapters, resume, pct, finished, count, book, start, at
+        case id, type, label, author, narrator, series, length, chapters, resume, pct, finished, count, book, start, at, num, credits
         case bookTitle = "book_title"
     }
 
@@ -695,9 +698,9 @@ struct BookItem: Decodable, Identifiable, Hashable {
             guard let n = count, n > 0 else { return label }
             return "\(label), \(Speak.count(n, "book"))"
         case "Chapter":
-            let number = (Int(id.split(separator: "|").last ?? "") ?? 0) + 1
+            let number = num ?? ((Int(id.split(separator: "|").last ?? "") ?? 0) + 1)
             let lower = label.lowercased()
-            let name = (lower.hasPrefix("chapter") || lower.hasPrefix("part")) ? label : "Chapter \(number): \(label)"
+            let name = (credits == true || lower.hasPrefix("chapter") || lower.hasPrefix("part")) ? label : "Chapter \(number): \(label)"
             return name + (at.map { ", starts at \($0)" } ?? "")
         default:
             var parts = [label]
@@ -723,6 +726,30 @@ struct BookChapter: Codable, Hashable {
     let start: Double
     let end: Double
     let title: String
+    /// Its chapter number, out of `of` - none for the opening / end credits (`credits`). An older PC sends neither.
+    var num: Int? = nil
+    var of: Int? = nil
+    var credits: Bool? = nil
+    var known: Bool { num != nil || credits == true }
+}
+
+extension Array where Element == BookChapter {
+    /// "Chapter 3 of 20" - or "Opening credits", with no number.
+    func short(_ i: Int) -> String {
+        guard indices.contains(i) else { return "" }
+        let c = self[i]
+        if !c.known { return "Chapter \(i + 1) of \(count)" }
+        guard let n = c.num else { return c.title }
+        return "Chapter \(n) of \(c.of ?? count)"
+    }
+    /// As said: "Chapter 3 of 20: The Title." - "Opening credits."
+    func spoken(_ i: Int) -> String {
+        guard indices.contains(i) else { return "" }
+        let c = self[i]
+        if c.known && c.num == nil { return "\(c.title)." }
+        let plain = c.title.range(of: "^chapter\\s+\\d+$", options: [.regularExpression, .caseInsensitive]) != nil
+        return plain ? "\(short(i))." : "\(short(i)): \(c.title)."
+    }
 }
 
 /// One file of a book. url plays the file as it is; tx is the PC's MP3 version (add ?t=seconds).

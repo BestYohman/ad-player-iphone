@@ -305,7 +305,7 @@ extension AppModel {
         if me.kind == "book" {
             let i = castChapter(pos)
             var t = (paused ? "Paused" : "Playing") + " on \(name): \(me.title)" + (me.author.isEmpty ? "" : " by \(me.author)") + "."
-            if i >= 0 { t += " Chapter \(i + 1) of \(me.chapters.count): \(me.chapters[i].title)." }
+            if i >= 0 { t += " " + me.chapters.spoken(i) }
             tvStatus = TVStatus(playing: true, paused: paused, text: t, ad: nil, hasAD: nil,
                                 hasNext: !me.chapters.isEmpty && i < me.chapters.count - 1, title: me.title,
                                 posTicks: pos * 10_000_000, runTicks: me.duration * 10_000_000, book: true, bookID: me.item,
@@ -353,7 +353,7 @@ extension AppModel {
                     if c == "next" { guard i + 1 < ch.count else { say("This is the last chapter."); return }; i += 1 }
                     else { if i < 0 { i = 0 } else if pos - ch[i].start < 5 && i > 0 { i -= 1 } }
                     await castBookSeek(ch[i].start)
-                    say("Chapter \(i + 1) of \(ch.count): \(ch[i].title).")
+                    say(ch.spoken(i))
                 } else if c == "next", let api = api {
                     castSave(false)
                     let nx = try? await api.get("api/play/listen/next", ["item": me.item, "kind": "video"], as: NextResponse.self)
