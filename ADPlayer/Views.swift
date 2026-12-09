@@ -698,6 +698,10 @@ struct ItemListView: View {
                         .accessibilityHint("Opens sort by and the filters.")
                 }
             }
+            // an opened show (its seasons) or season (its episodes): Delete is here, not on the lists
+            if (kind == "seasons" || kind == "episodes"), let p = parent, model.mayDelete("video") {
+                Section { DeleteButton(kind: "video", id: p) }
+            }
             Section {
                 if loading && items.isEmpty {
                     Text("Loading…")
@@ -716,6 +720,7 @@ struct ItemListView: View {
         // once when it opens; back from a deeper list it's only fetched again after 5 minutes (or pull to refresh)
         .task { if loadedAt.map({ Date().timeIntervalSince($0) > 300 }) ?? true { await load() } }
         .refreshable { await load() }
+        .onChange(of: model.deletedGen) { _ in Task { await load() } }
         .sheet(isPresented: $showSort) {
             SortFilterView(kind: kind, view: $view).environmentObject(model)
         }
@@ -1033,6 +1038,10 @@ struct NowPlayingView: View {
                     if model.isPhone && !together.active && (phone.active || book.active) {
                         Button("Play together") { model.playTogetherNow() }
                     }
+                    // the book that's open here: Delete (it stops first)
+                    if book.active && !together.active && !book.bookID.isEmpty {
+                        DeleteButton(kind: "book", id: book.bookID, leaveAfter: false, before: { book.stop(saving: false, quiet: true, notify: false); model.showPlayer = false })
+                    }
                     Button("Where am I?") { model.whereAmI() }
                     Button("Find something else") { model.showPlayer = false }
                 }
@@ -1266,6 +1275,7 @@ struct TogetherControls: View {
     @ObservedObject var book: BookPlayer
     @ObservedObject var phone: PhonePlayer          // (getting the audio ready shows how far it's got)
     @State private var askStop = false
+    @State private var askTiming = false
 
     var body: some View {
         Section {
@@ -1274,6 +1284,20 @@ struct TogetherControls: View {
                 Text("\(p.me == true ? "You" : p.name): \(p.stateText ?? p.state ?? "")")
             }
             Button("Invite people") { Task { await together.inviteOpen() } }
+            // playing together with a TV: this phone a little earlier or later, by ear
+            if let tv = together.tvName {
+                Button("This phone's timing with \(tv): \(Together.offLabel(together.phoneOff(tv)))") { askTiming = true }
+                    .confirmationDialog("This phone with \(tv)", isPresented: $askTiming, titleVisibility: .visible) {
+                        Button("Earlier by half a second") { together.nudge(0.5) }
+                        Button("Earlier by 0.1 s") { together.nudge(0.1) }
+                        Button("Later by 0.1 s") { together.nudge(-0.1) }
+                        Button("Later by half a second") { together.nudge(-0.5) }
+                        Button("Back to as it was") { together.nudge(nil) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Now: \(Together.offLabel(together.phoneOff(tv))). Each choice is heard at once.")
+                    }
+            }
             if let ev = together.room?.events, !ev.isEmpty {
                 NavigationLink("What happened") { TogetherEvents(together: together) }
             }
@@ -1494,6 +1518,10 @@ struct BookListView: View {
             } else if items.isEmpty {
                 Text("Nothing here.")
             }
+            // an opened series or author: Delete (the whole of it) is here, not on the lists
+            if (kind == "books_inseries" || kind == "books_byauthor"), let p = parent, model.mayDelete("book") {
+                Section { DeleteButton(kind: kind == "books_inseries" ? "book_series" : "book_author", id: p) }
+            }
             ForEach(items) { item in
                 BookRow(item: item)
             }
@@ -1503,6 +1531,7 @@ struct BookListView: View {
         // once when it opens; back from a deeper list it's only fetched again after 5 minutes (or pull to refresh)
         .task { if loadedAt.map({ Date().timeIntervalSince($0) > 300 }) ?? true { await load() } }
         .refreshable { await load() }
+        .onChange(of: model.deletedGen) { _ in Task { await load() } }
     }
 
     private func load() async {

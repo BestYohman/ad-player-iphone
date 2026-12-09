@@ -47,7 +47,7 @@ final class Together: ObservableObject {
     private var clockOff = 0.0
     private var hasClock = false
     private var lastAt = 0.0
-    private var fixing = false              // evening out a small difference (until within 0.1 s)
+    private var fixing = false              // evening out a small difference (until within 0.02 s)
     private var goAt = 0.0
     private var goTask: Task<Void, Never>?
     private var aheadTask: Task<Void, Never>?
@@ -422,10 +422,10 @@ final class Together: ObservableObject {
             return
         }
         waitingAhead = false
-        // under 0.1 s apart: left alone; more: a touch faster or slower (1% to 3%, the voices sound the same) until
-        // within 0.03 s - behind too (more than a second behind, the PC moves everyone back to it)
+        // under 0.05 s apart: left alone; more: a touch faster or slower (1% to 3%, the voices sound the same) until
+        // within 0.02 s - behind too (in the same room, on speakers, 0.1 s apart is heard as an echo)
         let ad = abs(diff)
-        if ad > 0.1 { fixing = true } else if ad < 0.03 { fixing = false }
+        if ad > 0.05 { fixing = true } else if ad < 0.02 { fixing = false }
         var want = base
         if fixing {
             var c = min(0.03, max(-0.03, diff * 0.2))
@@ -443,11 +443,39 @@ final class Together: ObservableObject {
         didSet { UserDefaults.standard.set(delayChoice, forKey: "hpDelay") }
     }
 
-    /// Seconds this phone's sound is late: Auto asks iPhone (AirPods and other Bluetooth headphones are about 0.2 s).
+    /// Seconds this phone's sound is late: Auto asks iPhone (AirPods and other Bluetooth headphones are about 0.2 s) -
+    /// and, playing together with a TV, this phone's own timing with that TV (earlier or later, set by ear).
     var outputDelay: Double {
-        if let v = Double(delayChoice) { return v }
-        let l = AVAudioSession.sharedInstance().outputLatency
-        return l.isFinite ? min(0.5, max(0, l)) : 0
+        var d: Double
+        if let v = Double(delayChoice) { d = v } else {
+            let l = AVAudioSession.sharedInstance().outputLatency
+            d = l.isFinite ? min(0.5, max(0, l)) : 0
+        }
+        if let tv = tvName { d += phoneOff(tv) }
+        return d
+    }
+
+    // MARK: this phone's timing with a TV
+
+    /// The TV playing together with this phone, if one is (by its name).
+    var tvName: String? { room?.members?.first(where: { !($0.tv ?? "").isEmpty })?.tv }
+    @Published var phoneOffs = 0      // (goes up when one changes, for the screens)
+    private func phoneOffKey(_ tv: String) -> String { "phone_off:" + tv.trimmingCharacters(in: .whitespaces).lowercased() }
+    /// How much earlier (+) or later (-) this phone plays than the room, with this TV.
+    func phoneOff(_ tv: String) -> Double { UserDefaults.standard.double(forKey: phoneOffKey(tv)) }
+    static func offLabel(_ v: Double) -> String {
+        if abs(v) < 0.005 { return "as it is" }
+        return v > 0 ? String(format: "%.2f s earlier", v) : String(format: "%.2f s later", -v)
+    }
+    /// Earlier or later by a step (seconds; earlier = plays further ahead), or back to none - heard at once.
+    func nudge(_ step: Double?) {
+        guard let tv = tvName else { return }
+        let v = step.map { max(-3, min(3, phoneOff(tv) + $0)) } ?? 0
+        UserDefaults.standard.set((v * 100).rounded() / 100, forKey: phoneOffKey(tv))
+        phoneOffs += 1
+        say("This phone with \(tv): \(Together.offLabel(phoneOff(tv))).")
+        // straight to its new place (evening out half a second would take about 20 seconds)
+        if let r = room, mediaReady, going(r) { lastSeek = mono; seek(target(r)) }
     }
 
     // MARK: buttons (on screen, lock screen and headphones)

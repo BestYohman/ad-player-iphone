@@ -358,6 +358,10 @@ struct DetailPage: View {
                         BigButton("Play together", look: look) { model.play(it, resume: it.canResume, together: true) }
                         if it.canResume { BigButton("Start over", look: look) { playItem(it, resume: false) } }
                     }
+                    // an opened show, movie or episode: Delete (this one, its season or the whole show)
+                    if let it = item, ["Movie", "Episode", "Series", "Season"].contains(it.type ?? "") {
+                        DeleteButton(kind: "video", id: it.id, look: look)
+                    }
                     if let o = info["overview"] as? String, !o.isEmpty { Text(o) }
                     if !seasons.isEmpty {
                         Text("Seasons").font(.title2.bold()).accessibilityAddTraits(.isHeader)

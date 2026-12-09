@@ -55,6 +55,13 @@ final class AppModel: ObservableObject {
             if let o = me?.sightOpts, let d = try? JSONEncoder().encode(o) { UserDefaults.standard.set(d, forKey: "sightOpts") }
         }
     }
+    /// Goes up after something is deleted (the lists load again).
+    @Published var deletedGen = 0
+    /// May this person delete this kind (video, or a book, series or author)?
+    func mayDelete(_ kind: String) -> Bool {
+        kind == "video" ? (me?.canDelete?.video ?? false) : (me?.canDelete?.books ?? false)
+    }
+
     @Published var needSignIn = false {
         didSet { if needSignIn && video.active { video.stop() } }     // (the sign-in page replaces the player: the video mustn't go on behind it)
     }

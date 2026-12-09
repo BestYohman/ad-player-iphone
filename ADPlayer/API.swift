@@ -285,10 +285,13 @@ struct Me: Decodable {
     var admin: Bool? = nil
     /// An admin of the PC app (Settings on the PC, AD Player: Admins): Admin in Settings - the app's own screen.
     var pcAdmin: Bool? = nil
+    /// (PC 2.65.0) may delete: shows and movies (Emby's own right), books (Audiobookshelf's)
+    var canDelete: CanDelete? = nil
 
     enum CodingKeys: String, CodingKey {
         case name, role, away, sight, admin
         case pcAdmin = "pc_admin"
+        case canDelete = "can_delete"
         case sightChosen = "sight_chosen"
         case sightOpts = "sight_opts"
         case signedIn = "signed_in"
@@ -449,10 +452,12 @@ struct Room: Decodable, Equatable {
     let srv: Double?
     let goAt: Double?
     let pos0: Double?
+    /// (PC 2.62.0) who's in it - a TV says which TV it is
+    let members: [TogetherMember]?
 
     enum CodingKeys: String, CodingKey {
         case id, kind, item, title, iseq, run, want, waiting, hold, pos, rate, runtime, by, role, msg, others, gone, left, jseq
-        case status, people, events, srv, pos0
+        case status, people, events, srv, pos0, members
         case goAt = "go_at"
         case pausedBy = "paused_by"
         case hasNext = "has_next"
@@ -460,6 +465,11 @@ struct Room: Decodable, Equatable {
         case msgSeq = "msg_seq"
         case notReady = "not_ready"
     }
+}
+
+struct TogetherMember: Decodable, Equatable, Hashable {
+    let name: String?
+    let tv: String?
 }
 
 struct TogetherPerson: Decodable, Equatable, Hashable {
@@ -593,6 +603,24 @@ struct ItemsResponse: Decodable {
 
 struct MessageResponse: Decodable {
     let message: String
+}
+
+struct CanDelete: Decodable {
+    let video: Bool?
+    let books: Bool?
+}
+
+/// One thing that can be deleted from a page (PC 2.65.0): what, how many, and the words for it.
+struct DeleteChoice: Decodable, Identifiable {
+    let scope: String
+    let id: String
+    let label: String
+    let detail: String
+    let count: Int
+}
+
+struct DeleteWhat: Decodable {
+    let choices: [DeleteChoice]?
 }
 
 /// An episode's show and season (from api/play/info), for "Back to <show>, Season <n>".

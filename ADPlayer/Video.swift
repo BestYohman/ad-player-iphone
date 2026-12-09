@@ -152,6 +152,8 @@ final class VideoModel: ObservableObject {
             do {
                 var f = ["item": it.id]
                 if let a = a { f["aidx"] = String(a) } else { f["aidx"] = "-3" }        // audio description first, when there is one
+                // (which app this is, for the PC's log of how each player's video is timed)
+                f["app"] = "iPhone " + ((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "")
                 let r = try await api.post("api/play/video/prepare", f, as: VideoPrepare.self)
                 guard g == self.gen else { if r.tok != self.tok { self.stopStream(r.tok) }; return }
                 guard let url = api.media(r.url) else { return }

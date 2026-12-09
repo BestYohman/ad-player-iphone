@@ -3,6 +3,12 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.21.0 - 2026-12-09
+- **Delete, for those allowed to.** Shows and movies for someone Emby lets delete (a movie, an episode, a whole season or a whole show); books for someone Audiobookshelf lets delete (a book, a whole series, or everything by an author). It's only where something is opened, never on the lists: on a show's, movie's or episode's page, at the top of a show's seasons and of a season's episodes, at the top of a series' or an author's books, and in Now playing for the book that's open (it stops first). "Delete…" first asks what to delete, with how many episodes or books each choice is, then asks once more, naming it, before anything goes. The files are removed from the drive. Needs the PC's 2.65.0.
+- **Playing together keeps closer:** a gap of 0.05 seconds is now evened out (it was 0.1 seconds, which can be heard as an echo in the same room).
+- **This phone's timing with the TV.** Playing together with a TV, the playing-together controls have "This phone's timing with <TV>": earlier or later by 0.1 or half a second, or back to as it was - heard at once, and kept on the phone for that TV.
+- Needs the PC's 2.66.0.
+
 ## 1.20.0 - 2026-12-06
 - **Audiobook chapters.** The opening and end credits aren't counted as chapters any more: the book's first real chapter is Chapter 1, and the credits are said by name ("Opening credits") - when playing, in the chapter list, when casting and playing together. Needs the PC's 2.55.0 (with an older PC it numbers every part, as before).
 
