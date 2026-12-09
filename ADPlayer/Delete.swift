@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// Delete, for those allowed to (shows and movies: Emby's own right; books: Audiobookshelf's) - only where something
-/// is opened, never on the lists. Two steps, so it can't happen by accident: what to delete (this one / the season /
-/// the show, or the book / the series / everything by the author, each with how many), then a confirm that names it.
-struct DeleteButton: View {
+/// Delete, for those allowed to (shows and movies: Emby's own right; books: Audiobookshelf's). Two steps, so it can't
+/// happen by accident: what to delete (this one / the season / the show, or the book / the series / everything by the
+/// author, each with how many), then a confirm that names it.
+struct DeleteFlow: ViewModifier {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     /// video, book, book_series or book_author
     let kind: String
     let id: String
-    var look: Look? = nil
+    @Binding var go: Bool
     /// leave this screen once it's deleted (it's gone)
     var leaveAfter = true
     /// done just before deleting (a book that's playing is stopped first)
@@ -18,18 +18,10 @@ struct DeleteButton: View {
     @State private var asking = false
     @State private var pick: DeleteChoice?
     @State private var confirming = false
-    @State private var busy = false
 
-    var body: some View {
-        if model.mayDelete(kind) {
-            Group {
-                if let look = look {
-                    BigButton(busy ? "Deleting…" : "Delete…", look: look) { Task { await open() } }
-                } else {
-                    Button(busy ? "Deleting…" : "Delete…") { Task { await open() } }
-                }
-            }
-            .disabled(busy)
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: go) { on in if on { go = false; Task { await open() } } }
             .confirmationDialog("Delete - what?", isPresented: $asking, titleVisibility: .visible) {
                 ForEach(choices) { c in
                     Button("\(c.label) - \(c.detail)") {
@@ -41,12 +33,11 @@ struct DeleteButton: View {
                 Button("Cancel", role: .cancel) {}
             }
             .alert("Delete?", isPresented: $confirming, presenting: pick) { c in
-                Button(c.count > 1 ? "Delete all \(c.count)" : "Delete it", role: .destructive) { Task { await go(c) } }
+                Button(c.count > 1 ? "Delete all \(c.count)" : "Delete it", role: .destructive) { Task { await delete(c) } }
                 Button("Cancel", role: .cancel) {}
             } message: { c in
                 Text("Delete \(c.label.prefix(1).lowercased() + c.label.dropFirst()): \(c.detail)? It's deleted from \(kind == "video" ? "Emby" : "Audiobookshelf") and the files are removed from the drive. This can't be undone.")
             }
-        }
     }
 
     private func open() async {
@@ -61,9 +52,8 @@ struct DeleteButton: View {
         }
     }
 
-    private func go(_ c: DeleteChoice) async {
+    private func delete(_ c: DeleteChoice) async {
         guard let api = model.api else { return }
-        busy = true
         before?()
         model.say("Deleting…")
         do {
@@ -74,6 +64,29 @@ struct DeleteButton: View {
         } catch {
             model.say(error.localizedDescription)
         }
-        busy = false
+    }
+}
+
+/// The Delete… button (where something is opened): only for those allowed to.
+struct DeleteButton: View {
+    @EnvironmentObject var model: AppModel
+    let kind: String
+    let id: String
+    var look: Look? = nil
+    var leaveAfter = true
+    var before: (() -> Void)? = nil
+    @State private var go = false
+
+    var body: some View {
+        if model.mayDelete(kind) {
+            Group {
+                if let look = look {
+                    BigButton("Delete…", look: look) { go = true }
+                } else {
+                    Button("Delete…") { go = true }
+                }
+            }
+            .modifier(DeleteFlow(kind: kind, id: id, go: $go, leaveAfter: leaveAfter, before: before))
+        }
     }
 }

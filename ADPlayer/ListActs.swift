@@ -1,0 +1,270 @@
+import SwiftUI
+
+// MARK: - Titles in lists (no vision)
+// What a book, show or movie in a list has - its VoiceOver actions (swipe up or down) and the buttons under it - and
+// whether choosing it starts it or opens its About page. Chosen in Settings; kept on the PC for each person, so the
+// web page and the Android app have the same.
+
+/// One action on a title in a list.
+struct RowAct: Identifiable {
+    let id: String
+    let label: String
+    let run: () -> Void
+}
+
+extension View {
+    /// The row's chosen actions, as VoiceOver actions.
+    func rowActs(_ acts: [RowAct]) -> some View {
+        accessibilityActions { ForEach(acts) { a in Button(a.label, action: a.run) } }
+    }
+}
+
+/// The same actions as buttons under the row (one VoiceOver stop is the row itself: these are hidden from it).
+struct RowActButtons: View {
+    let acts: [RowAct]
+    var body: some View {
+        if !acts.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack { ForEach(acts) { a in Button(a.label, action: a.run).buttonStyle(.bordered) } }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Settings: what a title in a list has, and what choosing one does - books, and shows and movies.
+struct ListsSettingsView: View {
+    @EnvironmentObject var model: AppModel
+    static let books: [(String, String)] = [("about", "About it"), ("together", "Play together"), ("over", "Start over"), ("chapters", "Chapters"),
+        ("bookmarks", "Bookmarks"), ("download", "Download"), ("finished", "Mark as finished"), ("delete", "Delete (for those allowed to)")]
+    static let video: [(String, String)] = [("about", "About it"), ("together", "Play together"), ("over", "Start over"), ("watched", "Mark as watched"),
+        ("download", "Download"), ("fav", "Favorite"), ("ask_ad", "Ask for audio description"), ("delete", "Delete (for those allowed to)")]
+
+    var body: some View {
+        Form {
+            Section {
+                Text("What a book, show or movie in a list has - its actions when swiping up or down with VoiceOver, and the buttons under it - and what choosing it does.")
+            }
+            group("books", "Books", ListsSettingsView.books)
+            group("video", "Shows and movies", ListsSettingsView.video)
+        }
+        .navigationTitle("Titles in lists")
+    }
+
+    @ViewBuilder private func group(_ k: String, _ name: String, _ all: [(String, String)]) -> some View {
+        let on = model.listActs(k)
+        Section {
+            ForEach(all, id: \.0) { a in
+                Toggle(a.1, isOn: Binding(get: { on.contains(a.0) }, set: { now in
+                    let next = all.map { $0.0 }.filter { $0 == a.0 ? now : on.contains($0) }
+                    model.saveListPrefs([k: next.isEmpty ? "-" : next.joined(separator: ",")], said: "\(a.1): \(now ? "on" : "off").")
+                }))
+            }
+        } header: {
+            Text("\(name): on each title in a list")
+        }
+        Section {
+            Picker("Choosing a title", selection: Binding(get: { model.opensAbout(k) ? "about" : "start" }, set: { v in
+                model.saveListPrefs([k + "_open": v], said: v == "about" ? "\(name): opens its About page first." : "\(name): starts it.")
+            })) {
+                Text(k == "books" ? "Starts the book" : "Starts it (a show opens its seasons)").tag("start")
+                Text("Opens its About page first").tag("about")
+            }
+            .pickerStyle(.inline)
+        } header: {
+            Text("\(name): choosing a title")
+        }
+    }
+}
+
+// MARK: - About a show, movie or episode
+
+/// What it is and what it's about (read top to bottom), then every button for it.
+struct VideoAboutView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var offline = Offline.shared
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    let title: String
+    @State private var info: [String: Any] = [:]
+    @State private var item: Item?
+    @State private var loaded = false
+    @State private var playedNow: Bool?
+    @State private var favNow: Bool?
+    @State private var askedNow: Bool?
+    @State private var delGo = false
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, l in Text(l) }
+                if !loaded { Text("Loading…") }
+            }
+            if let it = item {
+                Section { buttons(it) }
+            }
+        }
+        .navigationTitle(title)
+        .task { await load() }
+        .modifier(DeleteFlow(kind: "video", id: id, go: $delGo))
+    }
+
+    private var lines: [String] {
+        var out: [String] = []
+        let s = { (k: String) -> String in (info[k] as? String) ?? (info[k].map { "\($0)" } ?? "") }
+        let type = item?.type ?? ""
+        if type == "Episode" {
+            var l = s("series_name")
+            if let se = info["se"] as? Int, let ep = info["ep"] as? Int { l += (l.isEmpty ? "" : ", ") + "season \(se), episode \(ep)" }
+            if !l.isEmpty { out.append(l + ".") }
+            out.append((info["name"] as? String) ?? title)
+        }
+        var meta: [String] = []
+        if !s("year").isEmpty && s("year") != "0" { meta.append(s("year")) }
+        if type == "Series" {
+            let ss = (info["seasons"] as? [[String: Any]]) ?? []
+            let eps = ss.reduce(0) { $0 + (($1["count"] as? Int) ?? 0) }
+            if !ss.isEmpty { meta.append("\(ss.count) season" + (ss.count == 1 ? "" : "s") + (eps > 0 ? ", \(eps) episodes" : "")) }
+        } else if !s("length").isEmpty { meta.append(s("length")) }
+        if !s("rating").isEmpty { meta.append("rated " + s("rating")) }
+        if !s("genres").isEmpty { meta.append(s("genres")) }
+        if !meta.isEmpty { out.append(meta.joined(separator: ". ") + ".") }
+        if loaded { out.append(item?.hasAD == false ? "No audio description." : "With audio description.") }
+        if playedNow ?? (item?.played ?? false) { out.append("Watched.") } else if let r = item?.resume, !r.isEmpty { out.append("Resumes at \(r).") }
+        if !s("tagline").isEmpty { out.append(s("tagline")) }
+        if !s("overview").isEmpty { out.append(s("overview")) }
+        let cast = ((info["people"] as? [[String: Any]]) ?? []).prefix(8).compactMap { $0["name"] as? String }.filter { !$0.isEmpty }
+        if !cast.isEmpty { out.append("Starring " + cast.joined(separator: ", ") + ".") }
+        if !s("directors").isEmpty { out.append("Directed by " + s("directors") + ".") }
+        return out
+    }
+
+    @ViewBuilder private func buttons(_ it: Item) -> some View {
+        let vid = it.type == "Movie" || it.type == "Episode"
+        if vid {
+            Button(it.canResume ? "Resume from \(it.resume ?? "")" : "Play") { dismiss(); model.play(it, resume: it.canResume) }
+            Button("Play together") { dismiss(); model.play(it, resume: it.canResume, together: true) }
+            if it.canResume { Button("Start over") { dismiss(); model.play(it, resume: false) } }
+            let pl = playedNow ?? (it.played ?? false)
+            Button(pl ? "Mark as not watched" : "Mark as watched") {
+                Task { if let m = await model.setPlayed(it, on: !pl) { playedNow = !pl; model.announce(m) } }
+            }
+            Button(DownloadButton.text(offline, offline.find(it.id, "audio"))) {
+                DownloadButton.press(offline, id: it.id, kind: "audio", label: it.label) { offline.download(it) }
+            }
+        }
+        if it.type == "Series" {
+            NavigationLink("Seasons") { ItemListView(kind: "seasons", parent: it.id, title: "\(it.label) seasons") }
+        }
+        if it.type == "Episode", let sid = info["series_id"] as? String, !sid.isEmpty {
+            NavigationLink("Go to \((info["series_name"] as? String) ?? "the show")") {
+                ItemListView(kind: "seasons", parent: sid, title: "\((info["series_name"] as? String) ?? "") seasons")
+            }
+        }
+        if it.type == "Movie" || it.type == "Series" {
+            let f = favNow ?? (it.favorite ?? false)
+            Button(f ? "Remove from favorites" : "Add to favorites") {
+                Task { if let m = await model.setFavorite(it, on: !f) { favNow = !f; model.announce(m) } }
+            }
+        }
+        if it.hasAD == false {
+            let a = askedNow ?? (it.requested ?? false)
+            Button(a ? "Asked for audio description" : "Ask for audio description") {
+                Task { if let m = await model.requestAD(it) { askedNow = true; model.announce(m) } }
+            }
+        }
+        if model.mayDelete("video") { Button("Delete…") { delGo = true } }
+    }
+
+    private func load() async {
+        guard let api = model.api, !loaded else { return }
+        if let d = try? await api.raw("api/play/info", ["id": id]) {
+            info = (try? JSONSerialization.jsonObject(with: d) as? [String: Any]) ?? [:]
+            item = try? JSONDecoder().decode(Item.self, from: d)
+        }
+        loaded = true
+    }
+}
+
+// MARK: - About a book
+
+struct BookAboutView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var offline = Offline.shared
+    @Environment(\.dismiss) private var dismiss
+    let item: BookItem
+    @State private var info: [String: Any] = [:]
+    @State private var loaded = false
+    @State private var finishedNow: Bool?
+    @State private var delGo = false
+
+    private var finished: Bool { finishedNow ?? (item.finished ?? false) }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, l in Text(l) }
+                if !loaded { Text("Loading…") }
+            }
+            Section {
+                Button(item.canResume ? "Resume" : "Play") { dismiss(); model.playBook(id: item.id, label: item.label, resume: true) }
+                Button("Play together") { dismiss(); model.playBook(id: item.id, label: item.label, resume: true, together: true) }
+                if item.canResume || finished { Button("Start over") { dismiss(); model.playBook(id: item.id, label: item.label, resume: false, at: 0) } }
+                if (item.chapters ?? 0) > 1 { NavigationLink("Chapters") { ChapterList(bookID: item.id, bookTitle: item.label) } }
+                NavigationLink("Bookmarks") { BookmarkList(bookID: item.id, bookTitle: item.label) }
+                Button(DownloadButton.text(offline, offline.find(item.id, "book"))) {
+                    DownloadButton.press(offline, id: item.id, kind: "book", label: item.label) { offline.downloadBook(id: item.id, label: item.label) }
+                }
+                let dur = item.duration ?? ((info["duration"] as? Double) ?? 0)
+                if dur > 0 {
+                    Button(finished ? "Mark as not finished" : "Mark as finished") {
+                        let now = !finished
+                        Task { if await model.bookFinished(id: item.id, duration: dur, now) { finishedNow = now } }
+                    }
+                }
+                if model.mayDelete("book") { Button("Delete…") { delGo = true } }
+            }
+        }
+        .navigationTitle(item.label)
+        .task { await load() }
+        .modifier(DeleteFlow(kind: "book", id: item.id, go: $delGo))
+    }
+
+    private var lines: [String] {
+        var out: [String] = []
+        let s = { (k: String) -> String in (info[k] as? String) ?? "" }
+        if let a = item.author, !a.isEmpty { out.append("By \(a).") }
+        if let n = item.narrator, !n.isEmpty { out.append("Read by \(n).") }
+        if let se = item.series, !se.isEmpty { out.append("Series: \(se).") }
+        if let l = item.length, !l.isEmpty { out.append("Length: \(l).") }
+        if finished { out.append("Finished.") } else if item.canResume { out.append(((item.pct ?? 0) > 0 ? "\(item.pct!) percent done. " : "") + "Resumes at \(item.resume ?? "").") }
+        if !s("description").isEmpty { out.append(s("description")) }
+        if !s("genres").isEmpty { out.append("Kind: \(s("genres")).") }
+        if !s("publisher").isEmpty { out.append("Publisher: \(s("publisher")).") }
+        if !s("year").isEmpty { out.append("Published \(s("year")).") }
+        return out
+    }
+
+    private func load() async {
+        guard let api = model.api, !loaded else { return }
+        if let d = try? await api.raw("api/play/books/book", ["id": item.id]) {
+            info = (try? JSONSerialization.jsonObject(with: d) as? [String: Any]) ?? [:]
+        }
+        loaded = true
+    }
+}
+
+/// An About page opened from a list (a sheet, with Done).
+struct AboutSheet<Content: View>: View {
+    @EnvironmentObject var model: AppModel
+    @Binding var shown: Bool
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        NavigationStack {
+            content()
+                .accessibilityAction(.escape) { shown = false }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { shown = false } } }
+        }
+        .environmentObject(model)
+    }
+}

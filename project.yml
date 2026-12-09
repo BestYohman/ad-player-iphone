@@ -14,7 +14,7 @@ targets:
       path: ADPlayer/Info.plist
       properties:
         CFBundleDisplayName: AD Player
-        CFBundleShortVersionString: "1.21.0"
+        CFBundleShortVersionString: "1.22.0"
         # (the build number: set by each build - TestFlight needs a new one for every upload)
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         # only the standard encryption of HTTPS: TestFlight doesn't ask about export rules for each build
@@ -56,6 +56,7 @@ targets:
           - Views.swift
           - Watch.swift
           - Delete.swift
+          - ListActs.swift
           - Shortcuts.swift
           - Cast.swift
           - CastPlay.swift

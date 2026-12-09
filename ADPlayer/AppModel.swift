@@ -55,6 +55,35 @@ final class AppModel: ObservableObject {
             if let o = me?.sightOpts, let d = try? JSONEncoder().encode(o) { UserDefaults.standard.set(d, forKey: "sightOpts") }
         }
     }
+    // MARK: titles in lists (no vision): what a title has, and what choosing it does - kept on the PC for each person
+    static let actsBooks = ["about", "together", "over", "chapters", "bookmarks", "download"]
+    static let actsVideo = ["about", "together", "over", "watched", "download", "fav", "ask_ad"]
+    func listActs(_ kind: String) -> [String] {
+        (kind == "books" ? me?.listPrefs?.books : me?.listPrefs?.video) ?? (kind == "books" ? AppModel.actsBooks : AppModel.actsVideo)
+    }
+    func opensAbout(_ kind: String) -> Bool { (kind == "books" ? me?.listPrefs?.booksOpen : me?.listPrefs?.videoOpen) == "about" }
+    func saveListPrefs(_ form: [String: String], said: String) {
+        Task {
+            guard let api = api else { return }
+            do {
+                let r = try await api.post("api/play/list_prefs", form, as: ListPrefsAnswer.self)
+                if let lp = r.listPrefs { me?.listPrefs = lp }
+                announce(said)
+            } catch { announce(error.localizedDescription) }
+        }
+    }
+    /// A book marked as finished, or not finished (it starts again from the beginning).
+    func bookFinished(id: String, duration: Double, _ fin: Bool) async -> Bool {
+        guard let api = api else { return false }
+        do {
+            _ = try await api.post("api/play/books/save", ["item": id, "pos": "0", "duration": String(duration), "finished": fin ? "1" : "0",
+                                                           "at": String(Date().timeIntervalSince1970)], as: MessageResponse.self)
+            announce(fin ? "Marked as finished." : "Marked as not finished - it starts from the beginning.")
+            deletedGen += 1          // (the lists load again)
+            return true
+        } catch { announce(error.localizedDescription); return false }
+    }
+
     /// Goes up after something is deleted (the lists load again).
     @Published var deletedGen = 0
     /// May this person delete this kind (video, or a book, series or author)?

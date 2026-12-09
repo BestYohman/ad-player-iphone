@@ -123,6 +123,11 @@ struct SetupView: View {
                 }
                 if !first {
                     Section {
+                        NavigationLink("Titles in lists") { ListsSettingsView() }
+                    } footer: {
+                        Text("What a book, show or movie in a list has when swiping up or down, and whether choosing it starts it or opens its About page.")
+                    }
+                    Section {
                         DelayPicker(together: model.together)
                     } footer: {
                         Text("Auto asks iPhone how late the headphones are (AirPods are about 0.2 seconds), so both of you hear it at the same moment.")
@@ -537,6 +542,8 @@ struct ItemRow: View {
     @State private var favorite: Bool?
     @State private var requested: Bool?
     @State private var playedNow: Bool?
+    @State private var showAbout = false
+    @State private var delGo = false
     @AccessibilityFocusState private var voHere: Bool
 
     private var isPlayed: Bool { playedNow ?? (item.played ?? false) }
@@ -566,31 +573,65 @@ struct ItemRow: View {
         return item.spoken + ", " + state
     }
 
+    private var isVideo: Bool { item.type == "Episode" || item.type == "Movie" || item.type == "Video" }
+
+    /// The row's actions: only those chosen in Settings (Titles in lists), in that order.
+    private var acts: [RowAct] {
+        model.listActs("video").compactMap { a -> RowAct? in
+            switch a {
+            case "about": return ["Movie", "Episode", "Series"].contains(item.type ?? "") ? RowAct(id: a, label: "About it") { showAbout = true } : nil
+            case "together": return isVideo ? RowAct(id: a, label: "Play together") { model.play(item, resume: true, together: true) } : nil
+            case "over": return isVideo && item.canResume ? RowAct(id: a, label: "Start over") { model.play(item, resume: false) } : nil
+            case "watched": return canWatch ? RowAct(id: a, label: watchName + (item.type == "Season" ? ", every episode" : "")) { toggleWatched() } : nil
+            case "download": return downloadable ? RowAct(id: a, label: DownloadButton.text(offline, offline.find(item.id, "audio"))) { download() } : nil
+            case "fav": return canFavorite ? RowAct(id: a, label: favoriteName) { toggleFavorite() } : nil
+            case "ask_ad": return canAsk ? RowAct(id: a, label: askName) { ask() } : nil
+            case "delete": return model.mayDelete("video") && ["Movie", "Episode", "Series", "Season"].contains(item.type ?? "") ? RowAct(id: a, label: "Delete…") { delGo = true } : nil
+            default: return nil
+            }
+        }
+    }
+
     var body: some View {
+        rowBody
+            .sheet(isPresented: $showAbout) {
+                AboutSheet(shown: $showAbout) { VideoAboutView(id: item.id, title: item.label) }
+            }
+            .modifier(DeleteFlow(kind: "video", id: item.id, go: $delGo, leaveAfter: false))
+    }
+
+    @ViewBuilder private var rowBody: some View {
         switch item.type ?? "" {
         case "Request":
             Text("\(item.label): \(item.text ?? ""). Asked for on \(item.date ?? "").")
         case "Series":
-            // one VoiceOver stop: the show; its buttons are actions (swipe up or down)
+            // one VoiceOver stop: the show; its chosen actions are VoiceOver actions (swipe up or down)
             VStack(alignment: .leading, spacing: 6) {
-                NavigationLink(item.spoken) {
-                    ItemListView(kind: "seasons", parent: item.id, title: "\(item.label) seasons")
+                Group {
+                    if model.opensAbout("video") {
+                        Button(item.spoken) { showAbout = true }
+                    } else {
+                        NavigationLink(item.spoken) {
+                            ItemListView(kind: "seasons", parent: item.id, title: "\(item.label) seasons")
+                        }
+                    }
                 }
-                .voiceOverAction(favoriteName, if: canFavorite) { toggleFavorite() }
-                .voiceOverAction(askName, if: canAsk) { ask() }
-                ButtonRow { actionButtons }
-                    .accessibilityHidden(true)
+                .rowActs(acts)
+                RowActButtons(acts: acts)
             }
         case "Season":
-            NavigationLink(item.spoken + (playedNow == true && item.played != true ? ", watched" : "")) {
-                ItemListView(kind: "episodes", parent: item.id, title: item.label)
+            VStack(alignment: .leading, spacing: 6) {
+                NavigationLink(item.spoken + (playedNow == true && item.played != true ? ", watched" : "")) {
+                    ItemListView(kind: "episodes", parent: item.id, title: item.label)
+                }
+                .rowActs(acts)
+                RowActButtons(acts: acts)
             }
-            .voiceOverAction(watchName + ", every episode") { toggleWatched() }
         default:
-            // one VoiceOver stop: the row plays it; the buttons beside it are actions (swipe up or down)
+            // one VoiceOver stop: the row plays it (or opens its About page); its chosen actions are VoiceOver actions
             VStack(alignment: .leading, spacing: 6) {
                 Button {
-                    model.play(item, resume: true)
+                    if isVideo && model.opensAbout("video") { showAbout = true } else { model.play(item, resume: true) }
                 } label: {
                     Text(item.spoken)
                         .foregroundColor(.primary)
@@ -598,34 +639,11 @@ struct ItemRow: View {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(rowLabel + (playedNow == nil ? "" : (isPlayed ? ", watched" : ", not watched")))
-                .accessibilityHint(item.canResume ? "Plays from where you left off." : "Plays it.")
+                .accessibilityHint(isVideo && model.opensAbout("video") ? "Opens what it's about." : item.canResume ? "Plays from where you left off." : "Plays it.")
                 .accessibilityFocused($voHere)
                 .task { if focusMe { try? await Task.sleep(nanoseconds: 600_000_000); voHere = true } }
-                .voiceOverAction("Play together") { model.play(item, resume: true, together: true) }
-                .voiceOverAction(watchName, if: canWatch) { toggleWatched() }
-                .voiceOverAction("Start over", if: item.canResume) { model.play(item, resume: false) }
-                .voiceOverAction(DownloadButton.text(offline, offline.find(item.id, "audio")), if: downloadable) { download() }
-                .voiceOverAction(favoriteName, if: canFavorite) { toggleFavorite() }
-                .voiceOverAction(askName, if: canAsk) { ask() }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        Button("Play together") { model.play(item, resume: true, together: true) }
-                            .buttonStyle(.bordered)
-                        if item.canResume {
-                            Button("Start over") { model.play(item, resume: false) }
-                                .buttonStyle(.bordered)
-                        }
-                        if downloadable {
-                            DownloadButton(offline: offline, id: item.id, kind: "audio", label: item.label) { download() }
-                        }
-                        if canWatch {
-                            Button(watchName) { toggleWatched() }
-                                .buttonStyle(.bordered)
-                        }
-                        actionButtons
-                    }
-                }
-                .accessibilityHidden(true)
+                .rowActs(acts)
+                RowActButtons(acts: acts)
             }
         }
     }
@@ -650,17 +668,6 @@ struct ItemRow: View {
         }
     }
 
-    /// Add to favorites (shows and movies) and Ask for audio description (ones without it), as on the web page.
-    @ViewBuilder private var actionButtons: some View {
-        if canFavorite {
-            Button(favoriteName) { toggleFavorite() }
-                .buttonStyle(.bordered)
-        }
-        if canAsk {
-            Button(askName) { ask() }
-                .buttonStyle(.bordered)
-        }
-    }
 }
 
 struct ItemListView: View {
@@ -1415,6 +1422,10 @@ struct BookRow: View {
     @ObservedObject private var offline = Offline.shared
     let item: BookItem
     @State private var showChapters = false
+    @State private var showMarks = false
+    @State private var showAbout = false
+    @State private var delGo = false
+    @State private var finishedNow: Bool?
 
     private var canStartOver: Bool { item.canResume || item.finished == true }
     private var hasChapters: Bool { (item.chapters ?? 0) > 1 }
@@ -1444,10 +1455,10 @@ struct BookRow: View {
                 model.playBook(id: item.book ?? "", label: item.bookTitle ?? "", resume: false, at: item.start ?? 0)
             }
         default:
-            // one VoiceOver stop: the row plays it; the buttons under it are actions (swipe up or down)
+            // one VoiceOver stop: the row plays it (or opens its About page); its chosen actions are VoiceOver actions
             VStack(alignment: .leading, spacing: 6) {
                 Button {
-                    model.playBook(id: item.id, label: item.label, resume: true)
+                    if model.opensAbout("books") { showAbout = true } else { model.playBook(id: item.id, label: item.label, resume: true) }
                 } label: {
                     Text(item.spoken)
                         .foregroundColor(.primary)
@@ -1455,25 +1466,9 @@ struct BookRow: View {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(rowLabel)
-                .accessibilityHint(item.canResume ? "Plays from where you left off." : "Plays it.")
-                .voiceOverAction("Play together") { playTogether() }
-                .voiceOverAction("Start over", if: canStartOver) { startOver() }
-                .voiceOverAction("Chapters", if: hasChapters) { showChapters = true }
-                .voiceOverAction(DownloadButton.text(offline, offline.find(item.id, "book"))) { download() }
-                ButtonRow {
-                    Button("Play together") { playTogether() }
-                        .buttonStyle(.bordered)
-                    if canStartOver {
-                        Button("Start over") { startOver() }
-                            .buttonStyle(.bordered)
-                    }
-                    if hasChapters {
-                        Button("Chapters") { showChapters = true }
-                            .buttonStyle(.bordered)
-                    }
-                    DownloadButton(offline: offline, id: item.id, kind: "book", label: item.label) { download() }
-                }
-                .accessibilityHidden(true)
+                .accessibilityHint(model.opensAbout("books") ? "Opens what it's about." : item.canResume ? "Plays from where you left off." : "Plays it.")
+                .rowActs(acts)
+                RowActButtons(acts: acts)
             }
             .sheet(isPresented: $showChapters) {
                 NavigationStack {
@@ -1486,6 +1481,37 @@ struct BookRow: View {
                         }
                 }
                 .environmentObject(model)
+            }
+            .sheet(isPresented: $showMarks) {
+                AboutSheet(shown: $showMarks) { BookmarkList(bookID: item.id, bookTitle: item.label) }
+            }
+            .sheet(isPresented: $showAbout) {
+                AboutSheet(shown: $showAbout) { BookAboutView(item: item) }
+            }
+            .modifier(DeleteFlow(kind: "book", id: item.id, go: $delGo, leaveAfter: false))
+        }
+    }
+
+    private var finished: Bool { finishedNow ?? (item.finished ?? false) }
+
+    /// The row's actions: only those chosen in Settings (Titles in lists), in that order.
+    private var acts: [RowAct] {
+        model.listActs("books").compactMap { a -> RowAct? in
+            switch a {
+            case "about": return RowAct(id: a, label: "About it") { showAbout = true }
+            case "together": return RowAct(id: a, label: "Play together") { playTogether() }
+            case "over": return canStartOver ? RowAct(id: a, label: "Start over") { startOver() } : nil
+            case "chapters": return hasChapters ? RowAct(id: a, label: "Chapters") { showChapters = true } : nil
+            case "bookmarks": return RowAct(id: a, label: "Bookmarks") { showMarks = true }
+            case "download": return RowAct(id: a, label: DownloadButton.text(offline, offline.find(item.id, "book"))) { download() }
+            case "finished":
+                guard let d = item.duration, d > 0 else { return nil }
+                return RowAct(id: a, label: finished ? "Mark as not finished" : "Mark as finished") {
+                    let now = !finished
+                    Task { if await model.bookFinished(id: item.id, duration: d, now) { finishedNow = now } }
+                }
+            case "delete": return model.mayDelete("book") ? RowAct(id: a, label: "Delete…") { delGo = true } : nil
+            default: return nil
             }
         }
     }

@@ -287,11 +287,14 @@ struct Me: Decodable {
     var pcAdmin: Bool? = nil
     /// (PC 2.65.0) may delete: shows and movies (Emby's own right), books (Audiobookshelf's)
     var canDelete: CanDelete? = nil
+    /// (PC 2.67.0) what a title in a list has, and whether choosing it starts it or opens its About page
+    var listPrefs: ListPrefs? = nil
 
     enum CodingKeys: String, CodingKey {
         case name, role, away, sight, admin
         case pcAdmin = "pc_admin"
         case canDelete = "can_delete"
+        case listPrefs = "list_prefs"
         case sightChosen = "sight_chosen"
         case sightOpts = "sight_opts"
         case signedIn = "signed_in"
@@ -605,6 +608,23 @@ struct MessageResponse: Decodable {
     let message: String
 }
 
+struct ListPrefs: Codable, Equatable {
+    var books: [String]?
+    var video: [String]?
+    var booksOpen: String?
+    var videoOpen: String?
+    enum CodingKeys: String, CodingKey {
+        case books, video
+        case booksOpen = "books_open"
+        case videoOpen = "video_open"
+    }
+}
+
+struct ListPrefsAnswer: Decodable {
+    let listPrefs: ListPrefs?
+    enum CodingKeys: String, CodingKey { case listPrefs = "list_prefs" }
+}
+
 struct CanDelete: Decodable {
     let video: Bool?
     let books: Bool?
@@ -710,9 +730,11 @@ struct BookItem: Decodable, Identifiable, Hashable {
     /// A chapter's number (none for the credits - `credits`)
     var num: Int? = nil
     var credits: Bool? = nil
+    /// (PC 2.67.0) its length in seconds (for marking it finished)
+    var duration: Double? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, type, label, author, narrator, series, length, chapters, resume, pct, finished, count, book, start, at, num, credits
+        case id, type, label, author, narrator, series, length, chapters, resume, pct, finished, count, book, start, at, num, credits, duration
         case bookTitle = "book_title"
     }
 
