@@ -514,6 +514,11 @@ struct YouPage: View {
                 Button("Refresh the TV list") { Task { await model.refreshDevices(announce: true) } }
             } header: { Heading("Play on") }
             Section {
+                NavigationLink("Sound") { SoundSettingsView() }
+            } header: { Heading("Audio description") } footer: {
+                Text((model.startAd ? "Start with audio description" : "Start with the usual sound track") + (model.soundLang.isEmpty ? "" : ", in \(model.soundLangName)") + ".")
+            }
+            Section {
                 NavigationLink("Downloads") { DownloadsView() }
                 NavigationLink("The PC and downloads") { SetupView(first: false, pushed: true) }
                 if model.me?.admin == true {

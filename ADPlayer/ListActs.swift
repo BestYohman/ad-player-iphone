@@ -32,6 +32,43 @@ struct RowActButtons: View {
     }
 }
 
+/// Settings: what shows and movies start with, and the sound language - kept on the PC, the same in every app.
+struct SoundSettingsView: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        Form {
+            Section {
+                Picker("Shows and movies start with", selection: Binding(get: { model.startAd ? "1" : "0" }, set: { v in
+                    model.savePlayPrefs(["start_ad": v], said: v == "1" ? "Shows and movies start with audio description when they have it."
+                        : "Shows and movies start with the usual sound track. Audio description is in Audio and subtitles.")
+                })) {
+                    Text("Audio description, when it has it").tag("1")
+                    Text("The usual sound track").tag("0")
+                }
+                .pickerStyle(.inline)
+            } header: {
+                Text("Shows and movies start with")
+            } footer: {
+                Text("A sound track you choose for a title in Audio and subtitles still comes first.")
+            }
+            Section {
+                Picker("Sound language", selection: Binding(get: { model.soundLang.isEmpty ? "-" : model.soundLang }, set: { v in
+                    let n = model.soundLangs.first { $0.0 == v }?.1 ?? v
+                    model.savePlayPrefs(["lang": v], said: v == "-" ? "Sound language: as the movie or show has it." : "Sound language: \(n), when a show or movie has it.")
+                })) {
+                    ForEach(model.soundLangs, id: \.0) { l in Text(l.1).tag(l.0) }
+                }
+                .pickerStyle(.inline)
+            } header: {
+                Text("Sound language")
+            } footer: {
+                Text("The language to play in when a show or movie has it, even when it isn't the one it starts with. The same in every app.")
+            }
+        }
+        .navigationTitle("Sound")
+    }
+}
+
 /// Settings: what a title in a list has, and what choosing one does - books, and shows and movies.
 struct ListsSettingsView: View {
     @EnvironmentObject var model: AppModel

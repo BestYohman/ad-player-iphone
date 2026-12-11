@@ -137,7 +137,7 @@ extension AppModel {
         say("Getting \(it.label) ready to cast…")
         Task {
             do {
-                let d = try await api.post("api/play/cast/video", ["item": it.id, "aidx": "-3"], as: CastVideo.self)
+                let d = try await api.post("api/play/cast/video", ["item": it.id, "aidx": "-5"], as: CastVideo.self)
                 guard self.cst === me else { return }
                 me.tok = d.tok; me.title = d.title ?? it.label; me.hasNext = d.hasNext ?? false; me.runtime = (d.runtimeTicks ?? 0) / 10_000_000
                 let pos = resume ? (d.resumeTicks ?? 0) / 10_000_000 : 0

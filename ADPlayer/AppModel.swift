@@ -72,6 +72,23 @@ final class AppModel: ObservableObject {
             } catch { announce(error.localizedDescription) }
         }
     }
+    // MARK: sound - start with audio description or the usual sound track, and the sound language (kept on the PC)
+    var startAd: Bool { me?.playPrefs?.startAd ?? true }
+    var soundLang: String { me?.playPrefs?.lang ?? "" }
+    var soundLangs: [(String, String)] {
+        [("-", "As the movie or show has it")] + (me?.playPrefs?.langs ?? []).compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil }
+    }
+    var soundLangName: String { soundLangs.first { $0.0 == (soundLang.isEmpty ? "-" : soundLang) }?.1 ?? "As the movie or show has it" }
+    func savePlayPrefs(_ form: [String: String], said: String) {
+        Task {
+            guard let api = api else { return }
+            do {
+                let r = try await api.post("api/play/play_prefs", form, as: PlayPrefsAnswer.self)
+                if let pp = r.playPrefs { me?.playPrefs = pp }
+                announce(said)
+            } catch { announce(error.localizedDescription) }
+        }
+    }
     /// A book marked as finished, or not finished (it starts again from the beginning).
     func bookFinished(id: String, duration: Double, _ fin: Bool) async -> Bool {
         guard let api = api else { return false }

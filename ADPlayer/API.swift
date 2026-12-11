@@ -327,12 +327,15 @@ struct Me: Decodable {
     var canDelete: CanDelete? = nil
     /// (PC 2.67.0) what a title in a list has, and whether choosing it starts it or opens its About page
     var listPrefs: ListPrefs? = nil
+    /// (PC 2.68.0) start with audio description or the usual sound track, and the sound language
+    var playPrefs: PlayPrefs? = nil
 
     enum CodingKeys: String, CodingKey {
         case name, role, away, sight, admin
         case pcAdmin = "pc_admin"
         case canDelete = "can_delete"
         case listPrefs = "list_prefs"
+        case playPrefs = "play_prefs"
         case sightChosen = "sight_chosen"
         case sightOpts = "sight_opts"
         case signedIn = "signed_in"
@@ -656,6 +659,21 @@ struct ListPrefs: Codable, Equatable {
         case booksOpen = "books_open"
         case videoOpen = "video_open"
     }
+}
+
+struct PlayPrefs: Codable, Equatable {
+    var startAd: Bool?
+    var lang: String?
+    var langs: [[String]]?
+    enum CodingKeys: String, CodingKey {
+        case lang, langs
+        case startAd = "start_ad"
+    }
+}
+
+struct PlayPrefsAnswer: Decodable {
+    let playPrefs: PlayPrefs?
+    enum CodingKeys: String, CodingKey { case playPrefs = "play_prefs" }
 }
 
 struct ListPrefsAnswer: Decodable {

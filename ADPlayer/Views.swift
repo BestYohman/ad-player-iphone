@@ -124,8 +124,9 @@ struct SetupView: View {
                 if !first {
                     Section {
                         NavigationLink("Titles in lists") { ListsSettingsView() }
+                        NavigationLink("Sound") { SoundSettingsView() }
                     } footer: {
-                        Text("What a book, show or movie in a list has when swiping up or down, and whether choosing it starts it or opens its About page.")
+                        Text("Titles in lists: what a book, show or movie in a list has when swiping up or down, and whether choosing it starts it or opens its About page. Sound: whether shows and movies start with audio description, and in which language.")
                     }
                     Section {
                         DelayPicker(together: model.together)

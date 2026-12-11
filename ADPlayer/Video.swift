@@ -151,7 +151,7 @@ final class VideoModel: ObservableObject {
         Task {
             do {
                 var f = ["item": it.id]
-                if let a = a { f["aidx"] = String(a) } else { f["aidx"] = "-3" }        // audio description first, when there is one
+                if let a = a { f["aidx"] = String(a) } else { f["aidx"] = "-5" }        // by her settings: audio description or not, her language
                 // (which app this is, for the PC's log of how each player's video is timed)
                 f["app"] = "iPhone " + ((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "")
                 let r = try await api.post("api/play/video/prepare", f, as: VideoPrepare.self)
