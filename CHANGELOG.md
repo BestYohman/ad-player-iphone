@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.22.1 - 2026-12-11
+- **Leaving home with the app open moves to the away address by itself.** If the home address doesn't answer within a few seconds, the app moves to the address typed in at once and tries again there, instead of waiting until it's closed and opened again; it also checks every 30 seconds while at home. Playing carries on at the new address.
+
 ## 1.22.0 - 2026-12-09
 - **Titles in lists** (Settings): choose what a book, show or movie in a list has - its actions when swiping up or down with VoiceOver, and the buttons under it. Books: About it, Play together, Start over, Chapters, Bookmarks, Download, Mark as finished, Delete. Shows and movies: About it, Play together, Start over, Mark as watched, Download, Favorite, Ask for audio description, Delete. It's kept on the PC for each person, so the web page and the Android app have the same. Until it's changed, a title has what it had (plus About it).
 - **Choosing a title starts it, or opens its About page** - chosen separately for books and for shows and movies.

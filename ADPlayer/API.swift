@@ -30,6 +30,38 @@ struct API {
     static var token: String = Keychain.get("token") ?? ""
     /// Called when the PC says to sign in (again).
     static var signInNeeded: (@MainActor () -> Void)?
+    /// The address typed in (away from home), and what to do when a home address stops answering (the phone has left
+    /// home, or its Wi-Fi is fading): the request is tried again there, and the app checks which address to use.
+    static var awayBase: URL?
+    static var homeFailed: ((URL) -> Void)?
+
+    /// A home address (not the one typed in): it answers at once on the home network.
+    private var onHome: Bool { API.awayBase.map { $0 != base } ?? false }
+
+    /// The same request at the address typed in, when this home address didn't answer - for a GET, or a request that
+    /// never reached the PC.
+    private func retryAway(_ request: URLRequest, _ e: URLError) -> URLRequest? {
+        guard onHome, let away = API.awayBase else { return nil }
+        let gone: [URLError.Code] = [.timedOut, .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed]
+        guard gone.contains(e.code) else { return nil }
+        API.homeFailed?(base)
+        let unsent = e.code == .cannotConnectToHost || e.code == .notConnectedToInternet || e.code == .cannotFindHost || e.code == .dnsLookupFailed
+        guard request.httpMethod ?? "GET" == "GET" || unsent, let u = request.url?.absoluteString else { return nil }
+        let rest = String(u.dropFirst(base.absoluteString.count))
+        guard u.hasPrefix(base.absoluteString), let nu = URL(string: away.absoluteString + rest) else { return nil }
+        var r = request
+        r.url = nu
+        r.timeoutInterval = 25
+        return r
+    }
+
+    /// On a home address: a few seconds without an answer means the phone has left home (not 25 seconds of waiting).
+    private func timed(_ r: URLRequest) -> URLRequest {
+        guard onHome else { return r }
+        var r = r
+        r.timeoutInterval = 5
+        return r
+    }
 
     /// No cookies at all: the PC's sign-in cookie (for the web page) is never kept or sent by the app.
     static func noCookies(_ c: URLSessionConfiguration) {
@@ -171,8 +203,13 @@ struct API {
         var request = URLRequest(url: url(path, query))
         request.httpShouldHandleCookies = false
         if !API.token.isEmpty { request.setValue(API.token, forHTTPHeaderField: "X-ADP-Token") }
-        do { return try await API.session.data(for: request).0 }
-        catch let e as URLError { throw API.explain(e) }
+        do { return try await API.session.data(for: timed(request)).0 }
+        catch let e as URLError {
+            if let r = retryAway(request, e) {
+                do { return try await API.session.data(for: r).0 } catch let e2 as URLError { throw API.explain(e2) }
+            }
+            throw API.explain(e)
+        }
     }
 
     /// An admin button on the PC (a form): what it says (or why it can't), whatever the answer's status; and whether it went.
@@ -230,11 +267,12 @@ struct API {
     private func send<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
         let result: (Data, URLResponse)
         do {
-            result = try await API.session.data(for: request)
+            result = try await API.session.data(for: timed(request))
         } catch is CancellationError {
             throw CancellationError()
         } catch let e as URLError {
-            throw API.explain(e)
+            guard let r = retryAway(request, e) else { throw API.explain(e) }
+            do { result = try await API.session.data(for: r) } catch let e2 as URLError { throw API.explain(e2) }
         } catch {
             throw APIError.network
         }

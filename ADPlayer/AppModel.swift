@@ -238,6 +238,32 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.networkChanged(wifi: wifi, up: up) }
         }
         monitor.start(queue: DispatchQueue(label: "network"))
+        API.awayBase = typedURL
+        // a home address stopped answering (out of the house, the Wi-Fi fading): which address, again
+        API.homeFailed = { [weak self] _ in Task { @MainActor in self?.recheckSoon() } }
+        // while at home with the app open: every 30 seconds, is the home address still there? (iOS can keep a fading
+        // Wi-Fi for a while after leaving the house without saying the network changed)
+        Task { @MainActor [weak self] in
+            while true {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                guard let self = self else { return }
+                #if !os(tvOS)
+                let active = UIApplication.shared.applicationState == .active
+                #else
+                let active = true
+                #endif
+                if active && self.atHome { await self.chooseAddress() }
+            }
+        }
+    }
+
+    private var lastRecheck = Date.distantPast
+    /// Once in a few seconds at most: which address to use, again.
+    private func recheckSoon() {
+        guard Date().timeIntervalSince(lastRecheck) > 5 else { return }
+        lastRecheck = Date()
+        addressTask?.cancel()
+        addressTask = Task { await self.chooseAddress() }
     }
 
     // MARK: home Wi-Fi or away
@@ -281,6 +307,7 @@ final class AppModel: ObservableObject {
         addressGen += 1
         let gen = addressGen
         guard let away = typedURL else { return }
+        API.awayBase = away
         var pick = away.absoluteString
         let id = UserDefaults.standard.string(forKey: "serverID") ?? ""
         let homes = UserDefaults.standard.stringArray(forKey: "homeURLs") ?? []
