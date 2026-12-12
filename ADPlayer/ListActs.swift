@@ -32,6 +32,29 @@ struct RowActButtons: View {
     }
 }
 
+/// Settings: the video quality on this iPhone.
+struct QualitySettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var q = Quality.current
+    var body: some View {
+        Form {
+            Section {
+                Picker("Video quality", selection: Binding(get: { q }, set: { v in
+                    q = v; Quality.current = v
+                    model.announce("Video quality: \(Quality.name(v)).")
+                    model.video.restartHere()
+                })) {
+                    ForEach(Quality.all, id: \.0) { x in Text(x.1).tag(x.0) }
+                }
+                .pickerStyle(.inline)
+            } footer: {
+                Text("Auto: the PC's setting, and at home at least 1080p at 20 Mbps. Original: the file as it is when this iPhone can play it (otherwise the PC makes it at the file's own size). A 4K choice on a film that isn't 4K plays it at its own size. Lower quality starts faster and uses less data away from home.")
+            }
+        }
+        .navigationTitle("Video quality")
+    }
+}
+
 /// Settings: what shows and movies start with, and the sound language - kept on the PC, the same in every app.
 struct SoundSettingsView: View {
     @EnvironmentObject var model: AppModel

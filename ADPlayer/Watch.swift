@@ -515,7 +515,8 @@ struct YouPage: View {
             } header: { Heading("Play on") }
             Section {
                 NavigationLink("Sound") { SoundSettingsView() }
-            } header: { Heading("Audio description") } footer: {
+                NavigationLink("Video quality") { QualitySettingsView() }
+            } header: { Heading("Audio description and video") } footer: {
                 Text((model.startAd ? "Start with audio description" : "Start with the usual sound track") + (model.soundLang.isEmpty ? "" : ", in \(model.soundLangName)") + ".")
             }
             Section {

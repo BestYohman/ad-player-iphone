@@ -3,6 +3,12 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.24.0 - 2026-12-11
+- **Video quality** (Settings): Auto, Original, and every size and bitrate from 4K (200 down to 40 Mbps) and 1080p (60 down to 4 Mbps) to 720p, 480p, 360p, 240p and 144p. Before, the iPhone always got the PC's setting. Kept on this iPhone; changing it while a video plays restarts it at the new quality from the same place.
+- **Original**: the file as it is, when the iPhone can play it; otherwise made at the file's own size and bitrate.
+- **Auto at home is at least 1080p at 20 Mbps**; away from home it's the PC's setting, as before.
+- Needs the PC's 2.69.0.
+
 ## 1.23.0 - 2026-12-11
 - **Shows and movies start with: audio description (when they have it) or the usual sound track** - in Settings, Sound. Before, the iPhone always started with audio description. A sound track chosen while playing still comes first.
 - **Sound language**: play in a chosen language when the show or movie has it (English, Spanish, French and others), even when it isn't the one it starts with. With audio description chosen: audio description in that language, then the usual sound track in that language, then audio description in any language. "As the movie or show has it" is as before.

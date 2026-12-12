@@ -140,6 +140,13 @@ final class VideoModel: ObservableObject {
         }
     }
 
+    /// The same video again from where it is (another quality chosen).
+    func restartHere() {
+        // (playing together: from the next video - starting again here would leave the room)
+        guard let it = item, active, model?.together.active != true else { return }
+        start(it, resume: false, aidx: aidx, at: player.currentTime().seconds)
+    }
+
     func start(_ it: Item, resume: Bool, aidx a: Int? = nil, at: Double? = nil, show: Bool = true) {
         guard let api = model?.api else { return }
         model?.phone.stop(saving: true, quiet: true, notify: false)
@@ -151,6 +158,7 @@ final class VideoModel: ObservableObject {
         Task {
             do {
                 var f = ["item": it.id]
+                Quality.add(to: &f)
                 if let a = a { f["aidx"] = String(a) } else { f["aidx"] = "-5" }        // by her settings: audio description or not, her language
                 // (which app this is, for the PC's log of how each player's video is timed)
                 f["app"] = "iPhone " + ((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "")
@@ -345,5 +353,36 @@ struct StatsPanel: View {
             L.append("PC answers in  \(rtt) ms")
         } else { L.append("Asking the PC…") }
         return L
+    }
+}
+
+
+/// Video quality, kept on this device: "res-mbps" (res = the picture's height, 2160 = 4K), "auto" or "orig".
+enum Quality {
+    static let all: [(String, String)] = {
+        var l = [("auto", "Auto"), ("orig", "Original (the file as it is)")]
+        func add(_ res: String, _ ms: [Double]) {
+            for m in ms {
+                let n = m.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(m)) : String(m)
+                l.append(("\(res)-\(n)", (res == "2160" ? "4K" : res + "p") + " - " + (m >= 1 ? "\(n) Mbps" : "\(Int((m * 1000).rounded())) kbps")))
+            }
+        }
+        add("2160", [200, 160, 140, 120, 100, 80, 60, 40])
+        add("1080", [60, 50, 40, 30, 25, 20, 15, 12, 10, 8, 6, 5, 4])
+        add("720", [4, 3, 2, 1.5, 1]); add("480", [1, 0.72, 0.42])
+        add("360", [0.3]); add("240", [0.2]); add("144", [0.1])
+        return l
+    }()
+    static var current: String {
+        get { UserDefaults.standard.string(forKey: "videoQuality") ?? "auto" }
+        set { UserDefaults.standard.set(newValue, forKey: "videoQuality") }
+    }
+    static func name(_ k: String) -> String { all.first { $0.0 == k }?.1 ?? k }
+    /// what to ask the PC for (Auto: nothing - the PC's setting, at home at least 1080p at 20 Mbps)
+    static func add(to f: inout [String: String]) {
+        let k = current
+        if k == "orig" { f["orig"] = "1"; return }
+        let p = k.split(separator: "-")
+        if p.count == 2 { f["res"] = String(p[0]); f["mbps"] = String(p[1]) }
     }
 }
