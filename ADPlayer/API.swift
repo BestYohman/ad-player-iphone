@@ -36,7 +36,7 @@ struct API {
     static var homeFailed: ((URL) -> Void)?
 
     /// A home address (not the one typed in): it answers at once on the home network.
-    private var onHome: Bool { API.awayBase.map { $0 != base } ?? false }
+    var onHome: Bool { API.awayBase.map { $0 != base } ?? false }
 
     /// The same request at the address typed in, when this home address didn't answer - for a GET, or a request that
     /// never reached the PC.
@@ -329,6 +329,8 @@ struct Me: Decodable {
     var listPrefs: ListPrefs? = nil
     /// (PC 2.68.0) start with audio description or the usual sound track, and the sound language
     var playPrefs: PlayPrefs? = nil
+    /// (PC 2.71.0) the people always let control playing together that this person starts (lower-case names)
+    var tgAllow: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case name, role, away, sight, admin
@@ -336,6 +338,7 @@ struct Me: Decodable {
         case canDelete = "can_delete"
         case listPrefs = "list_prefs"
         case playPrefs = "play_prefs"
+        case tgAllow = "tg_allow"
         case sightChosen = "sight_chosen"
         case sightOpts = "sight_opts"
         case signedIn = "signed_in"
@@ -498,10 +501,16 @@ struct Room: Decodable, Equatable {
     let pos0: Double?
     /// (PC 2.62.0) who's in it - a TV says which TV it is
     let members: [TogetherMember]?
+    /// (PC 2.71.0) who controls it (the one who started it), whether this phone may, and whether it's this person's
+    let owner: String?
+    let canControl: Bool?
+    let isOwner: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, kind, item, title, iseq, run, want, waiting, hold, pos, rate, runtime, by, role, msg, others, gone, left, jseq
-        case status, people, events, srv, pos0, members
+        case status, people, events, srv, pos0, members, owner
+        case canControl = "can_control"
+        case isOwner = "is_owner"
         case goAt = "go_at"
         case pausedBy = "paused_by"
         case hasNext = "has_next"
@@ -521,8 +530,12 @@ struct TogetherPerson: Decodable, Equatable, Hashable {
     let state: String?
     let stateText: String?
     let me: Bool?
+    /// (PC 2.71.0) the person, as a key; may they control it; is it the one who controls it
+    let who: String?
+    let control: Bool?
+    let owner: Bool?
     enum CodingKeys: String, CodingKey {
-        case name, state, me
+        case name, state, me, who, control, owner
         case stateText = "state_text"
     }
 }
@@ -571,6 +584,11 @@ struct Person: Decodable, Identifiable, Hashable {
     let online: Bool?
     let notify: Bool?
     var id: String { name }
+}
+
+struct TgAllowAnswer: Decodable {
+    let tgAllow: [String]?
+    enum CodingKeys: String, CodingKey { case tgAllow = "tg_allow" }
 }
 
 struct PeopleResponse: Decodable {

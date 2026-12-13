@@ -53,6 +53,13 @@ final class Together: ObservableObject {
     private var aheadTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     private var lastSeek = 0.0
+    private var localHold = false           // paused here only (someone else controls it): Play catches up
+    private var overAt = 0.0, fixAt = 0.0, fixBlock = 0.0   // away from home: the calmer evening out
+    private var playCall = 0.0, playFrom = 0.0              // timing a start
+    /// Seconds this phone takes from being told to play to really playing (learnt) - it's told that much early.
+    private var playLat: Double = UserDefaults.standard.object(forKey: "tgPlayLat") as? Double ?? 0.1
+    /// May this phone play, pause, skip or stop for everyone? (the one who started it, or someone they let)
+    var canControl: Bool { room?.canControl ?? true }
 
     let cid: String = {
         if let c = UserDefaults.standard.string(forKey: "cid"), !c.isEmpty { return c }
@@ -113,6 +120,25 @@ final class Together: ObservableObject {
         }
     }
 
+    /// Playing together from what plays on this phone now: it carries on (no pause, nothing loaded again); whoever joins
+    /// loads a little ahead and starts as it gets there.
+    func takeAlong(kind k: String, item: String, title: String, pos: Double, playing: Bool) {
+        guard let api = api, !active else { return }
+        Task {
+            do {
+                let r = try await api.post("api/play/together/start",
+                                           ["cid": cid, "kind": k, "item": item, "pos": String(format: "%.2f", pos), "mode": "audio",
+                                            "title": title, "invite": "", "dev": "iPhone", "run": playing ? "1" : "0"], as: Room.self)
+                self.kind = k
+                self.begin(r, adopt: true)
+                self.say("\(playing ? "Playing" : "Paused") together - it carries on here. Choose who to invite.")
+                await self.inviteOpen(first: true)
+            } catch {
+                self.say(error.localizedDescription)
+            }
+        }
+    }
+
     func join(_ invite: Invite) {
         guard let api = api else { return }
         stopPlayers()
@@ -137,11 +163,12 @@ final class Together: ObservableObject {
         book?.stop(saving: true, quiet: true, notify: false)
     }
 
-    private func begin(_ r: Room) {
+    private func begin(_ r: Room, adopt: Bool = false) {
         roomID = r.id ?? ""
         kind = r.kind ?? ""
         iseq = 0
         iseqLoaded = 0
+        localHold = false; overAt = 0; fixAt = 0; fixBlock = 0; playCall = 0
         msgSeq = r.msgSeq ?? 0
         jseq = r.jseq ?? 0
         waitingAhead = false
@@ -155,6 +182,8 @@ final class Together: ObservableObject {
         phone?.togetherEnded = { [weak self] in self?.ended() }
         book?.togetherEnded = { [weak self] in self?.ended() }
         model?.showPlayer = true
+        // (what plays here already is it: carried on, not loaded again)
+        if adopt { iseq = r.iseq ?? 0; iseqLoaded = iseq; readyIseq = iseq }
         apply(r)
         beatTask?.cancel()
         let id = roomID
@@ -327,6 +356,7 @@ final class Together: ObservableObject {
     }
 
     private func play(rate: Double) {
+        if mediaRate == 0 { playCall = mono; playFrom = mediaTime }
         expectPlay = Date()
         if kind == "book" { book?.play(rate: rate) } else { phone?.play(rate: rate) }
         keepAwake()
@@ -345,6 +375,9 @@ final class Together: ObservableObject {
     private func sync(_ r: Room) {
         let base = (r.rate ?? 1) > 0 ? (r.rate ?? 1) : 1
         if kind == "book" { book?.roomSpeed = base } else { phone?.roomSpeed = base }
+        timeStart()
+        // paused here only (someone else controls it): stays paused until she presses Play, then catches up
+        if localHold { if mediaRate != 0 { pause() }; return }
         // paused here (headphones out, a call, Pause): not started again on the loudspeaker until the room has paused
         // too (asked again every 5 seconds if the pause didn't get through) or she presses Play
         if held {
@@ -388,12 +421,12 @@ final class Together: ObservableObject {
                 if abs(diff) > 0.15 { syncSeek(tg) }
                 if goAt != g {
                     goTask?.cancel(); goAt = g
-                    let wait = g - (mono + clockOff)
+                    let wait = g - (mono + clockOff) - playLat      // (told early by how long this phone takes to get going)
                     goTask = Task { [weak self] in
                         if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
                         guard let self = self, !Task.isCancelled else { return }
                         self.goTask = nil
-                        if self.room?.goAt == g && self.mediaReady && !self.held { self.play(rate: base) }
+                        if self.room?.goAt == g && self.mediaReady && !self.held && !self.localHold { self.play(rate: base) }
                     }
                 }
             } else {
@@ -408,12 +441,12 @@ final class Together: ObservableObject {
             if !waitingAhead { waitingAhead = true; skips += 1 }
             if mediaRate != 0 { pause() }
             if aheadTask == nil {
-                let wait = diff / base
+                let wait = diff / base - playLat
                 aheadTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: UInt64(max(0, wait) * 1_000_000_000))
                     guard let self = self, !Task.isCancelled else { return }
                     self.aheadTask = nil
-                    if let rr = self.room, self.going(rr), self.mediaTime - self.target(rr) <= 0.1 {
+                    if let rr = self.room, self.going(rr), self.mediaTime - self.target(rr) <= 0.1 + self.playLat {
                         self.waitingAhead = false
                         self.play(rate: base)
                     }
@@ -425,7 +458,15 @@ final class Together: ObservableObject {
         // under 0.05 s apart: left alone; more: a touch faster or slower (1% to 3%, the voices sound the same) until
         // within 0.02 s - behind too (in the same room, on speakers, 0.1 s apart is heard as an echo)
         let ad = abs(diff)
-        if ad > 0.05 { fixing = true } else if ad < 0.02 { fixing = false }
+        let now = mono
+        if api?.onHome ?? true { if ad > 0.05 { fixing = true } else if ad < 0.02 { fixing = false } }
+        // away from home: calmer - nothing done under half a second (for half a second in a row), stopped at 0.15 s,
+        // and a nudge that hasn't closed the gap in a minute given up for half a minute
+        else if fixing { if ad <= 0.15 || now - fixAt > 60 { if ad > 0.15 { fixBlock = now + 30 }; fixing = false } }
+        else {
+            if ad > 0.5 { if overAt == 0 { overAt = now } } else { overAt = 0 }
+            if overAt > 0 && now - overAt >= 0.5 && now >= fixBlock { fixing = true; fixAt = now; overAt = 0 }
+        }
         var want = base
         if fixing {
             var c = min(0.03, max(-0.03, diff * 0.2))
@@ -433,6 +474,21 @@ final class Together: ObservableObject {
             want = base * (1 - (c * 200).rounded() / 200)
         }
         if mediaRate == 0 || abs(mediaRate - want) > 0.001 { play(rate: want) }
+    }
+
+    /// A start being timed: once the place has moved, the time it took less what it has played since is how long it
+    /// took to get going (evened out with the ones before; a stall isn't learnt from).
+    private func timeStart() {
+        guard playCall > 0 else { return }
+        let now = mono
+        if now - playCall > 5 { playCall = 0; return }
+        let played = mediaTime - playFrom
+        if played < 0.1 { return }
+        if played > 5 { playCall = 0; return }
+        let took = min(1, max(0, now - playCall - played))
+        playLat = (playLat + took) / 2
+        UserDefaults.standard.set(playLat, forKey: "tgPlayLat")
+        playCall = 0
     }
 
     // MARK: headphone delay
@@ -506,6 +562,11 @@ final class Together: ObservableObject {
     /// so it isn't started again here - on the loudspeaker, say - in the meantime).
     func pauseHere(_ text: String) {
         guard active else { return }
+        if !canControl {
+            localHold = true; pause()
+            say("Paused here only - \(room?.owner ?? "someone else") controls playing together. Press Play to catch up.")
+            return
+        }
         held = true
         heldAsk = Date()
         pause()
@@ -522,6 +583,21 @@ final class Together: ObservableObject {
         let want = r?.want ?? false
         let waiting = r?.waiting ?? false
         var c = c0
+        // someone else controls it: Pause pauses here only, Play catches up with the others; Stop leaves
+        if !canControl {
+            if c == "stop" { leave(quiet: false); return }
+            if c == "playpause" { c = localHold ? "play" : "pause" }
+            switch c {
+            case "pause":
+                localHold = true; pause()
+                say("Paused here only - \(r?.owner ?? "someone else") controls playing together. Press Play to catch up.")
+            case "play", "unpause":
+                if localHold { localHold = false; jseq = -1; say("Catching up with the others.") } else { notYours() }
+            default: notYours()
+            }
+            objectWillChange.send()
+            return
+        }
         if c == "stop" { stopAll(); return }
         if c == "playpause" { c = (want && !waiting && !held) ? "pause" : "play" }
         if c == "play" {
@@ -551,6 +627,22 @@ final class Together: ObservableObject {
             return
         }
         if c == "next" { control("next") }
+    }
+
+    private func notYours() { say("Only \(room?.owner ?? "the one who started it") can do that for everyone - ask them to let you.") }
+
+    /// The one who controls it lets someone else control it too (this time, or always), or stops letting them.
+    func allow(_ who: String, allow: Bool, always: Bool) {
+        guard let api = api, active else { return }
+        let id = roomID
+        Task {
+            do {
+                let r = try await api.post("api/play/together/allow", ["cid": cid, "room": id, "who": who, "allow": allow ? "1" : "0", "always": always ? "1" : "0"], as: Room.self)
+                guard self.roomID == id else { return }
+                self.say(allow ? "Done - they can control it\(always ? ", always" : "")." : "Done - they can't control it now.")
+                self.apply(r)
+            } catch { self.say(error.localizedDescription) }
+        }
     }
 
     func seekTo(_ t: Double) {
@@ -708,7 +800,7 @@ final class Together: ObservableObject {
     /// Where it is and how long it is, in seconds (VoiceOver's value for the place).
     var place: (pos: Double, total: Double) { (mediaReady ? mediaTime : (room?.pos ?? 0), room?.runtime ?? 0) }
 
-    var paused: Bool { held || !((room?.want ?? false) && !(room?.waiting ?? false)) }
+    var paused: Bool { held || localHold || !((room?.want ?? false) && !(room?.waiting ?? false)) }
     var hasNextEpisode: Bool { kind != "book" && (room?.hasNext ?? false) }
 
     // MARK: invitations

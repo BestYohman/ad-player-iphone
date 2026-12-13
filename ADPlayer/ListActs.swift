@@ -32,6 +32,32 @@ struct RowActButtons: View {
     }
 }
 
+/// Settings: the people always let control playing together that she starts.
+struct TgAllowView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var people: [String]?
+    var body: some View {
+        Form {
+            Section {
+                if let l = people {
+                    if l.isEmpty { Text("Nobody else can sign in to the player.") }
+                    ForEach(l, id: \.self) { n in
+                        Toggle(n, isOn: Binding(get: { model.tgAllow.contains(n.trimmingCharacters(in: .whitespaces).lowercased()) },
+                                                set: { model.setTgAllow(n, on: $0) }))
+                    }
+                } else { Text("Getting the people…") }
+            } footer: {
+                Text("When you start playing together, only you (on any of your devices) can play, pause, skip or stop it for everyone. Turn on the people who can always do it too. You can also let someone while playing together.")
+            }
+        }
+        .navigationTitle("Who can control playing together")
+        .task {
+            guard let api = model.api else { people = []; return }
+            people = ((try? await api.get("api/play/people", [:], as: PeopleResponse.self))?.people ?? []).map { $0.name }
+        }
+    }
+}
+
 /// Settings: the video quality on this iPhone.
 struct QualitySettingsView: View {
     @EnvironmentObject var model: AppModel

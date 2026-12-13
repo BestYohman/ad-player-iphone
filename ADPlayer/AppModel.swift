@@ -72,6 +72,19 @@ final class AppModel: ObservableObject {
             } catch { announce(error.localizedDescription) }
         }
     }
+    // MARK: playing together - the people always let control it (kept on the PC)
+    var tgAllow: [String] { me?.tgAllow ?? [] }
+    func setTgAllow(_ name: String, on: Bool) {
+        Task {
+            guard let api = api else { return }
+            do {
+                let r = try await api.post("api/play/tg_allow", ["who": name, "on": on ? "1" : "0"], as: TgAllowAnswer.self)
+                me?.tgAllow = r.tgAllow ?? []
+                announce(on ? "\(name) can always control playing together that you start." : "\(name) can't control playing together that you start, unless you let them.")
+            } catch { announce(error.localizedDescription) }
+        }
+    }
+
     // MARK: sound - start with audio description or the usual sound track, and the sound language (kept on the PC)
     var startAd: Bool { me?.playPrefs?.startAd ?? true }
     var soundLang: String { me?.playPrefs?.lang ?? "" }
@@ -709,8 +722,13 @@ final class AppModel: ObservableObject {
         guard isPhone, !together.active else { return }
         npGoing = Date().addingTimeInterval(3)
         npLast = nil
-        if book.active {
+        // (what plays here carries on - no pause, nothing loaded again)
+        if book.active && book.ready {
+            together.takeAlong(kind: "book", item: book.bookID, title: book.title, pos: book.position, playing: book.rate != 0)
+        } else if book.active {
             together.startBook(id: book.bookID, label: book.title, resume: false, at: book.position)
+        } else if phone.active && phone.ready, let id = phone.currentItemID {
+            together.takeAlong(kind: "video", item: id, title: phone.title, pos: phone.currentTime(), playing: phone.rate != 0)
         } else if phone.active, let id = phone.currentItemID {
             let pos = phone.position
             together.startShow(Item(id: id, type: nil, label: phone.title, length: nil, played: nil, resume: "here",

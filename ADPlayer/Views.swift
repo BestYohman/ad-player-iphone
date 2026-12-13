@@ -126,6 +126,7 @@ struct SetupView: View {
                         NavigationLink("Titles in lists") { ListsSettingsView() }
                         NavigationLink("Sound") { SoundSettingsView() }
                         NavigationLink("Video quality") { QualitySettingsView() }
+                        NavigationLink("Who can control playing together") { TgAllowView() }
                     } footer: {
                         Text("Titles in lists: what a book, show or movie in a list has when swiping up or down, and whether choosing it starts it or opens its About page. Sound: whether shows and movies start with audio description, and in which language.")
                     }
@@ -1286,13 +1287,36 @@ struct TogetherControls: View {
     @State private var askStop = false
     @State private var askTiming = false
 
+    /// The others in it, once each (a person on two devices is one).
+    private var tgOthers: [TogetherPerson] {
+        var seen = Set<String>()
+        return (together.room?.people ?? []).filter { p in
+            guard p.me != true, p.owner != true, let w = p.who, !w.isEmpty, !seen.contains(w) else { return false }
+            seen.insert(w); return true
+        }
+    }
+
     var body: some View {
         Section {
             // who's in it, and what each phone is doing
             ForEach(Array((together.room?.people ?? []).enumerated()), id: \.offset) { _, p in
-                Text("\(p.me == true ? "You" : p.name): \(p.stateText ?? p.state ?? "")")
+                Text("\(p.me == true ? "You" : p.name)\(p.owner == true ? " (controls it)" : p.control == true ? " (can control it)" : ""): \(p.stateText ?? p.state ?? "")")
+            }
+            if !together.canControl, let o = together.room?.owner, !o.isEmpty {
+                Text("\(o) controls it - your Pause pauses just you.")
             }
             Button("Invite people") { Task { await together.inviteOpen() } }
+            // the one who controls it: let someone else control it too (this time, or always), or stop letting them
+            if together.room?.isOwner == true {
+                ForEach(tgOthers, id: \.self) { p in
+                    if p.control == true {
+                        Button("Stop letting \(p.name) control it") { together.allow(p.who ?? "", allow: false, always: false) }
+                    } else {
+                        Button("Let \(p.name) control it") { together.allow(p.who ?? "", allow: true, always: false) }
+                        Button("Always let \(p.name) control it") { together.allow(p.who ?? "", allow: true, always: true) }
+                    }
+                }
+            }
             // playing together with a TV: this phone a little earlier or later, by ear
             if let tv = together.tvName {
                 Button("This phone's timing with \(tv): \(Together.offLabel(together.phoneOff(tv)))") { askTiming = true }
@@ -1342,15 +1366,15 @@ struct TogetherControls: View {
             if together.hasNextEpisode {
                 Button("Next episode") { together.command("next") }
             }
-            // asked first: it stops the others too
-            Button("Stop for everyone") { askStop = true }
+            // asked first: it stops the others too (someone who doesn't control it just leaves)
+            if together.canControl { Button("Stop for everyone") { askStop = true }
                 .confirmationDialog("Stop for everyone?", isPresented: $askStop, titleVisibility: .visible) {
                     Button("Stop for everyone", role: .destructive) { together.stopAll() }
                     Button("Leave") { together.leave(quiet: false) }
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     Text("Leave stops it on this phone only. The others carry on.")
-                }
+                } }
             Button("Leave - the others carry on") { together.leave(quiet: false) }
         }
         if together.isBook {

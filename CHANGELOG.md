@@ -3,6 +3,14 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.25.0 - 2026-12-13
+Playing together:
+- **Only the one who started it controls it** (on any of their devices): Play, Pause, skips, the next episode, the speed and Stop for everyone. They can let someone else too, from the buttons under the people - this time, or always. Settings: "Who can control playing together" keeps the people always let. For anyone else, Pause pauses just them and Play catches them up; Stop leaves.
+- **Starting it from what plays on the iPhone doesn't pause it** (or load it again): it carries on, and whoever joins loads a little ahead and starts as it gets there.
+- **Starts land together**: the iPhone learns how long it takes to really get going after being told to play, and is told that much early.
+- **Away from home: calmer timing** - nothing is done about less than half a second. At home it keeps as close as before.
+- Needs the PC's 2.71.0.
+
 ## 1.24.0 - 2026-12-11
 - **Video quality** (Settings): Auto, Original, and every size and bitrate from 4K (200 down to 40 Mbps) and 1080p (60 down to 4 Mbps) to 720p, 480p, 360p, 240p and 144p. Before, the iPhone always got the PC's setting. Kept on this iPhone; changing it while a video plays restarts it at the new quality from the same place.
 - **Original**: the file as it is, when the iPhone can play it; otherwise made at the file's own size and bitrate.
