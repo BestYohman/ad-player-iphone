@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.29.0 - 2026-12-14
+- Audiobooks listened to while the PC couldn't be reached (a downloaded book, with no connection) now count in Audiobookshelf: the app keeps a note of the listening and sends it once the PC can be reached, and it's added as a listening session on the day it happened.
+
 ## 1.28.0 - 2026-12-14
 - Playing together: the line at the top says who paused it - "Paused by Jen" - also when someone pauses just themselves (when someone else controls it), instead of still saying "Playing with" them. The others don't wait for, or go back to, someone paused just themselves. "What happened" is gone.
 

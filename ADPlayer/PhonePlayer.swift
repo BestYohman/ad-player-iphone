@@ -730,7 +730,7 @@ enum BookParts {
 enum Places {
     private static let key = "pendingPlaces"
 
-    static func send(_ api: API, _ path: String, _ form0: [String: String]) {
+    static func send(_ api: API, _ path: String, _ form0: [String: String], listened: [String: Any]? = nil) {
         var form = form0
         form["at"] = String(format: "%.1f", Date().timeIntervalSince1970)
         let item = form["item"] ?? ""
@@ -741,10 +741,15 @@ enum Places {
         p[item] = kept
         UserDefaults.standard.set(p, forKey: key)
         Task {
-            guard (try? await api.post(path, form, as: MessageResponse.self)) != nil else { return }
+            // (a book's listening since the last save: kept for later if the PC can't be reached - for Audiobookshelf's stats)
+            guard (try? await api.post(path, form, as: MessageResponse.self)) != nil else {
+                if let l = listened { OfflineListens.note(l) }
+                return
+            }
             var now = UserDefaults.standard.dictionary(forKey: key) as? [String: [String: String]] ?? [:]
             if now[item]?["at"] == form["at"] { now[item] = nil }
             UserDefaults.standard.set(now, forKey: key)
+            await OfflineListens.flush(api)
         }
     }
 
@@ -771,5 +776,56 @@ enum Places {
             if now[item]?["at"] == f["at"] { now[item] = nil }
             UserDefaults.standard.set(now, forKey: key)
         }
+        await OfflineListens.flush(api)
+    }
+}
+
+/// Listening to a book while the PC couldn't be reached: noted here, and sent once it can be - the PC gives it to
+/// Audiobookshelf as an offline listening session on the day it was (its Listening Sessions and stats).
+enum OfflineListens {
+    private static let key = "offlineListens"
+
+    /// Seconds really listened between two saves (as the PC works it out): the time between them while the place moved
+    /// on (any speed from 0.7 times counts in full); a pause, a jump or a long gap isn't listening.
+    static func between(_ wall: Double, _ moved: Double) -> Double {
+        if wall <= 0 || wall > 120 || moved <= 0.3 || moved > wall * 3.5 + 2 { return 0 }
+        return min(wall, moved / 0.7)
+    }
+
+    private static func all() -> [[String: Any]] { UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? [] }
+
+    /// One piece: joined to the one before when it carries straight on (same book, same day, within 10 minutes).
+    static func note(_ c: [String: Any]) {
+        var a = all()
+        let d = { (x: [String: Any], k: String) -> Double in (x[k] as? Double) ?? 0 }
+        let day = { (t: Double) -> String in let f = DateFormatter(); f.dateFormat = "yyyyMMdd"; return f.string(from: Date(timeIntervalSince1970: t)) }
+        if var last = a.last, (last["item"] as? String) == (c["item"] as? String), d(c, "start") - d(last, "end") < 600,
+           day(d(last, "start")) == day(d(c, "end")), abs(d(c, "from") - d(last, "to")) < 120 {
+            last["end"] = d(c, "end"); last["to"] = d(c, "to"); last["listened"] = d(last, "listened") + d(c, "listened")
+            a[a.count - 1] = last
+        } else {
+            a.append(c)
+            if a.count > 500 { a.removeFirst(a.count - 500) }
+        }
+        UserDefaults.standard.set(a, forKey: key)
+    }
+
+    /// Sends what was noted (each kept until the PC has answered for it).
+    static func flush(_ api: API) async {
+        let a = all()
+        if a.isEmpty { return }
+        var sent = 0
+        for c in a {
+            var form: [String: String] = [:]
+            for k in ["start", "end", "listened", "from", "to"] { form[k] = String(format: "%.1f", (c[k] as? Double) ?? 0) }
+            form["item"] = c["item"] as? String ?? ""
+            do { _ = try await api.post("api/play/books/listened", form, as: MessageResponse.self) }
+            catch let e as APIError { if case .server = e {} else { break } }      // (a "no" from the PC: dropped; can't reach it: next time)
+            catch { break }
+            sent += 1
+        }
+        if sent == 0 { return }
+        let now = all()
+        UserDefaults.standard.set(Array(now.dropFirst(sent)), forKey: key)
     }
 }

@@ -722,6 +722,9 @@ final class BookPlayer: ObservableObject {
 
     // MARK: plumbing
 
+    // the last save's moment, place and book (how long was listened in between is worked out from them)
+    private var lsT = 0.0, lsPos = 0.0, lsID = ""
+
     private func save(finished: Bool) {
         guard let api = api(), active, !preparing, !bookID.isEmpty else { return }
         let t = finished ? duration : currentTime()
@@ -729,7 +732,14 @@ final class BookPlayer: ObservableObject {
         let form = ["item": bookID, "pos": String(format: "%.1f", t), "duration": String(format: "%.1f", duration),
                     "finished": finished ? "1" : "0"]
         Offline.shared.notePos(bookID, finished ? 0 : t)
-        Places.send(api, "api/play/books/save", form)
+        let nowT = Date().timeIntervalSince1970
+        var listened: [String: Any]? = nil
+        if lsID == bookID && lsT > 0 {
+            let l = OfflineListens.between(nowT - lsT, t - lsPos)
+            if l > 0 { listened = ["item": bookID, "start": nowT - l, "end": nowT, "listened": l, "from": lsPos, "to": t] }
+        }
+        lsT = nowT; lsPos = t; lsID = bookID
+        Places.send(api, "api/play/books/save", form, listened: listened)
         if finished { LastPlay.clear(bookID) } else {
             LastPlay.note(LastPlay(kind: "book", item: bookID, title: title, type: "Book", hasAD: nil, pos: t, duration: duration))
         }
