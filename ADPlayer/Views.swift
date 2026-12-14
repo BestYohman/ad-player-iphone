@@ -297,6 +297,7 @@ struct HomeView: View {
         NavigationStack {
             List {
                 InvitesSection(together: model.together)
+                PartnerAsksSection(together: model.together)
                 NowPlayingRow(phone: model.phone, book: model.book, together: model.together, tv: model.tvState)
 
                 Section {
@@ -1766,6 +1767,113 @@ struct BookSearchView: View {
                 note = error.localizedDescription
             }
             model.announce(note)
+        }
+    }
+}
+
+// MARK: - Play together partners
+
+/// "Ann asks you to be play together partners for …" with Say yes / No, at the top of Home.
+struct PartnerAsksSection: View {
+    @ObservedObject var together: Together
+
+    var body: some View {
+        if !together.partnerAsks.isEmpty {
+            Section {
+                ForEach(together.partnerAsks) { p in
+                    Text("\(p.partner) asks you to be play together partners for \(p.title): whenever either of you plays it, the other can join.")
+                    Button("Say yes to \(p.partner)") { Task { await together.partnerAnswer(p, yes: true) } }
+                    Button("No") { Task { await together.partnerAnswer(p, yes: false) } }
+                        .accessibilityLabel("No: \(p.partner), \(p.title)")
+                }
+            } header: {
+                Heading("Play together partners")
+            }
+        }
+    }
+}
+
+/// A show's, film's or book's play together partners: whenever either plays it, the other is told and can join, in step.
+/// One asks, it starts when the other says yes; each chooses "Keep me updated" (their place follows the other's, whoever
+/// is further on, playing together or not).
+struct PartnerView: View {
+    @EnvironmentObject var model: AppModel
+    let kind: String
+    let key: String
+    let title: String
+    @State private var partners: [Partner] = []
+    @State private var people: [Person]?
+    @State private var loaded = false
+
+    var body: some View {
+        List {
+            Section {
+                Text("Whenever you or your partner plays \(title), the other is told and can join, in step.")
+                if !loaded { Text("Loading…") }
+            }
+            ForEach(partners) { p in
+                Section {
+                    if p.askedMe == true {
+                        Text("\(p.partner) asks you to be partners.")
+                        Button("Say yes to \(p.partner)") { send("api/play/partners/answer", ["id": p.id, "yes": "1"]) }
+                        Button("No") { send("api/play/partners/answer", ["id": p.id, "yes": "0"]) }
+                    } else if p.on == true {
+                        Text("\(p.partner) is your partner." + (p.partnerKeepsUpdated == true ? " \(p.partner)'s place follows yours." : ""))
+                        Toggle(isOn: Binding(get: { p.keepUpdated == true },
+                                             set: { v in send("api/play/partners/follow", ["id": p.id, "on": v ? "1" : "0"]) })) {
+                            VStack(alignment: .leading) {
+                                Text("Keep me updated")
+                                Text("Your place follows \(p.partner)'s, whoever is further on.").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("Stop being partners") { send("api/play/partners/end", ["id": p.id]) }
+                    } else {
+                        Text("Asked \(p.partner) - waiting for them to say yes.")
+                        Button("Cancel asking") { send("api/play/partners/end", ["id": p.id]) }
+                    }
+                } header: {
+                    Heading(p.partner)
+                }
+            }
+            Section {
+                if let ps = people {
+                    let have = Set(partners.map { $0.partner.lowercased() })
+                    let left = ps.filter { !have.contains($0.name.lowercased()) }
+                    if left.isEmpty { Text("There's nobody else to ask.") }
+                    ForEach(left) { person in
+                        Button("Ask \(person.name)") {
+                            people = nil
+                            send("api/play/partners/ask", ["kind": kind, "key": key, "title": title, "who": person.name])
+                        }
+                    }
+                } else {
+                    Button(partners.isEmpty ? "Ask someone to be your partner" : "Ask someone else") {
+                        Task { people = (try? await model.api?.get("api/play/people", as: PeopleResponse.self))?.people ?? [] }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Play together partners")
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let api = model.api else { return }
+        if let r = try? await api.get("api/play/partners", ["kind": kind, "key": key], as: PartnersResponse.self) { partners = r.partners }
+        loaded = true
+    }
+
+    private func send(_ path: String, _ form: [String: String]) {
+        Task {
+            guard let api = model.api else { return }
+            do {
+                let r = try await api.post(path, form, as: MessageResponse.self)
+                model.announce(r.message)
+            } catch {
+                model.announce(error.localizedDescription)
+            }
+            await load()
+            await model.together.pollPartnerAsks()
         }
     }
 }

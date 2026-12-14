@@ -259,6 +259,11 @@ struct VideoAboutView: View {
                 Task { if let m = await model.requestAD(it) { askedNow = true; model.announce(m) } }
             }
         }
+        if it.type == "Movie" || it.type == "Series" {
+            NavigationLink("Play together partner") { PartnerView(kind: it.type == "Movie" ? "movie" : "series", key: it.id, title: (info["name"] as? String) ?? it.label) }
+        } else if it.type == "Episode", let sid = info["series_id"] as? String, !sid.isEmpty {
+            NavigationLink("Play together partner") { PartnerView(kind: "series", key: sid, title: (info["series_name"] as? String) ?? it.label) }
+        }
         if model.mayDelete("video") { Button("Delete…") { delGo = true } }
     }
 
@@ -298,6 +303,7 @@ struct BookAboutView: View {
                 if item.canResume || finished { Button("Start over") { dismiss(); model.playBook(id: item.id, label: item.label, resume: false, at: 0) } }
                 if (item.chapters ?? 0) > 1 { NavigationLink("Chapters") { ChapterList(bookID: item.id, bookTitle: item.label) } }
                 NavigationLink("Bookmarks") { BookmarkList(bookID: item.id, bookTitle: item.label) }
+                NavigationLink("Play together partner") { PartnerView(kind: "book", key: item.id, title: item.label) }
                 Button(DownloadButton.text(offline, offline.find(item.id, "book"))) {
                     DownloadButton.press(offline, id: item.id, kind: "book", label: item.label) { offline.downloadBook(id: item.id, label: item.label) }
                 }

@@ -560,8 +560,11 @@ struct Invite: Decodable, Identifiable, Hashable {
     let tv: Bool?
     let mine: Bool?
     let dev: String?
+    /// (PC 2.76.0) a play together partner's playing it (on that show, film or book), and whether it's heard ("audio")
+    var partner: Bool? = nil
+    var mode: String? = nil
     enum CodingKeys: String, CodingKey {
-        case id, title, by, kind, names, invited, tv, dev
+        case id, title, by, kind, names, invited, tv, dev, partner, mode
         case mine = "self"
         case invitedBy = "invited_by"
         case invitedAgo = "invited_ago"
@@ -571,6 +574,11 @@ struct Invite: Decodable, Identifiable, Hashable {
     var line: String {
         let w = (kind == "book" ? "listen to " : "watch ") + title
         let others = (names ?? []).filter { $0 != by }
+        if partner == true {
+            let heard = kind == "book" || mode == "audio"
+            return "\(by) is \(heard ? "listening to" : "watching") \(title)" + ((dev ?? "").isEmpty ? "" : " on their \(dev!)") +
+                " - you're play together partners. Join to \(kind == "book" ? "listen" : "watch") with them, in step."
+        }
         if tv == true { return "Your \(dev ?? "TV") is playing \(title). Join to carry on here, in step with it." }
         if mine == true { return "Take \(title) with you: Join plays it here, in step with the TV." }
         let head = invited == true ? "\(invitedBy ?? by) invites you to \(w) together" : "\(by) is playing \(title) together"
@@ -593,6 +601,35 @@ struct TgAllowAnswer: Decodable {
 
 struct PeopleResponse: Decodable {
     let people: [Person]
+}
+
+/// Play together partners on a show, film or book (PC 2.76.0): whenever either plays it, the other can join.
+struct Partner: Decodable, Identifiable, Hashable {
+    let id: String
+    let kind: String
+    let key: String
+    let title: String
+    let partner: String
+    let on: Bool?
+    let askedMe: Bool?
+    let waiting: Bool?
+    let keepUpdated: Bool?
+    let partnerKeepsUpdated: Bool?
+    enum CodingKeys: String, CodingKey {
+        case id, kind, key, title, partner, on, waiting
+        case askedMe = "asked_me"
+        case keepUpdated = "keep_updated"
+        case partnerKeepsUpdated = "partner_keeps_updated"
+    }
+}
+
+struct PartnersResponse: Decodable {
+    let partners: [Partner]
+}
+
+/// What the PC says to "this is playing here": a room, when someone has joined it.
+struct HereAnswer: Decodable {
+    let room: Room?
 }
 
 struct InvitesResponse: Decodable {

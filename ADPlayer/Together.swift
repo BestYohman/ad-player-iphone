@@ -808,6 +808,7 @@ final class Together: ObservableObject {
     // MARK: invitations
 
     func pollInvites() async {
+        await pollPartnerAsks()
         #if os(tvOS)
         invites = []; return                 // (the TV doesn't join from invitations: it hands playing together to a phone)
         #endif
@@ -890,4 +891,95 @@ final class Together: ObservableObject {
             }
         }
     }
+
+    // MARK: play together partners
+
+    /// Asks to her to be play together partners (on Home, with Say yes / No; a notification once when in the background).
+    @Published private(set) var partnerAsks: [Partner] = []
+    private var seenAsks = Set<String>()
+
+    func pollPartnerAsks() async {
+        #if os(iOS)
+        guard let api = api, model?.needSignIn == false else { return }
+        guard let r = try? await api.get("api/play/partners", as: PartnersResponse.self) else { return }
+        partnerAsks = r.partners.filter { $0.askedMe == true }
+        for p in partnerAsks where !seenAsks.contains(p.id) {
+            seenAsks.insert(p.id)
+            let line = "\(p.partner) asks you to be play together partners for \(p.title)."
+            if inBackground { notifyLine("partner-" + p.id, line) } else { say(line + " The answer is on Home.") }
+        }
+        #endif
+    }
+
+    func partnerAnswer(_ p: Partner, yes: Bool) async {
+        guard let api = api else { return }
+        do {
+            let r = try await api.post("api/play/partners/answer", ["id": p.id, "yes": yes ? "1" : "0"], as: MessageResponse.self)
+            say(r.message)
+        } catch { say(error.localizedDescription) }
+        await pollPartnerAsks()
+    }
+
+    private func notifyLine(_ id: String, _ line: String) {
+        #if os(iOS)
+        let c = UNUserNotificationCenter.current()
+        c.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+            guard ok else { return }
+            let n = UNMutableNotificationContent()
+            n.title = "Play together"
+            n.body = line
+            n.sound = .default
+            c.add(UNNotificationRequest(identifier: id, content: n, trigger: nil))
+        }
+        #endif
+    }
+
+    // MARK: what plays here alone, told to the PC - so a play together partner (on that show, film or book) can join it
+
+    private var hereSent = false
+    private var hereTask: Task<Void, Never>?
+
+    /// Every 5 seconds (the app in the background too, while it plays).
+    func startHere() {
+        #if os(iOS)
+        hereTask?.cancel()
+        hereTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard let self = self else { return }
+                await self.here()
+            }
+        }
+        #endif
+    }
+
+    private func here() async {
+        guard let api = api, let m = model else { return }
+        var f: [String: String]? = nil
+        var k = "", item = ""
+        if !active && !m.needSignIn && m.isPhone {
+            if let b = book, b.active && b.ready && !b.bookID.isEmpty {
+                k = "book"; item = b.bookID
+                f = ["item": item, "title": b.title, "pos": String(format: "%.1f", b.currentTime()), "playing": b.rate != 0 ? "1" : "0",
+                     "kind": "book", "mode": "audio"]
+            } else if let p = phone, p.active && p.ready, let id = p.currentItemID {
+                k = "video"; item = id
+                f = ["item": item, "title": p.title, "pos": String(format: "%.1f", p.currentTime()), "playing": p.rate != 0 ? "1" : "0",
+                     "kind": "audio", "mode": "audio"]
+            }
+        }
+        if f == nil && !hereSent { return }
+        var form = f ?? ["stop": "1"]
+        form["cid"] = cid; form["dev"] = "iPhone"; form["own"] = "0"       // (a phone's: shown to partners only)
+        guard let r = try? await api.post("api/play/together/here", form, as: HereAnswer.self) else { return }
+        hereSent = f != nil
+        // a partner joined: playing together now - it carries on here as it is
+        guard let room = r.room, f != nil, !active else { return }
+        let still = k == "book" ? (book?.bookID == item && book?.active == true) : (phone?.currentItemID == item && phone?.active == true)
+        guard still else { return }
+        kind = k
+        begin(room, adopt: true)
+        say(room.status.flatMap { $0.isEmpty ? nil : $0 } ?? "Playing together now.")
+    }
+
 }

@@ -156,6 +156,7 @@ struct WatchHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 InvitesSection(together: model.together).padding(.horizontal)
+                PartnerAsksSection(together: model.together).padding(.horizontal)
                 if let hero = (rows["continue"] ?? []).first {
                     Hero(card: hero, look: look, head: "CONTINUE WATCHING")
                 } else if let hero = (rows["recent"] ?? []).first {
@@ -358,6 +359,16 @@ struct DetailPage: View {
                         BigButton("Play together", look: look) { model.play(it, resume: it.canResume, together: true) }
                         if it.canResume { BigButton("Start over", look: look) { playItem(it, resume: false) } }
                     }
+                    // play together partners: the show's (an episode's is its show's) or the film's
+                    if let pk = partnerKey {
+                        NavigationLink {
+                            PartnerView(kind: pk.0, key: pk.1, title: pk.2)
+                        } label: {
+                            Text("Play together partner").bold().frame(maxWidth: .infinity, minHeight: look.low ? 64 : 48)
+                                .background(RoundedRectangle(cornerRadius: 14).fill(look.card))
+                                .foregroundStyle(look.fg)
+                        }
+                    }
                     // an opened show, movie or episode: Delete (this one, its season or the whole show)
                     if let it = item, ["Movie", "Episode", "Series", "Season"].contains(it.type ?? "") {
                         DeleteButton(kind: "video", id: it.id, look: look)
@@ -401,6 +412,20 @@ struct DetailPage: View {
         .navigationTitle("")          // the names are on the page itself (not again at the top)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+    }
+
+    /// Which show or film play together partners are for here: ("series" | "movie", its id, its name).
+    private var partnerKey: (String, String, String)? {
+        guard let it = item else { return nil }
+        let name = (info["name"] as? String) ?? title
+        switch it.type {
+        case "Series": return ("series", it.id, name)
+        case "Movie": return ("movie", it.id, name)
+        case "Episode":
+            guard let sid = info["series_id"] as? String, !sid.isEmpty else { return nil }
+            return ("series", sid, (info["series_name"] as? String) ?? name)
+        default: return nil
+        }
     }
 
     /// The big picture: an episode's own picture from the episode; a show's or movie's background.

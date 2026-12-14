@@ -261,6 +261,7 @@ final class AppModel: ObservableObject {
         Offline.shared.api = { [weak self] in self?.api }
         Offline.shared.say = { [weak self] text in self?.say(text) }
         together.model = self
+        together.startHere()
         API.signInNeeded = { [weak self] in self?.needSignIn = true }
         monitor.pathUpdateHandler = { [weak self] path in
             let wifi = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
