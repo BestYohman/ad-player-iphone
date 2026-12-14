@@ -325,6 +325,10 @@ final class PhonePlayer: ObservableObject {
             && !(duration > 0 && currentTime() > duration - 3) {
             save(finished: false)
         }
+        // playing again: the place goes to the PC straight away (so Emby shows it playing, not still paused)
+        if !paused && was && didStart && player != nil && Date().timeIntervalSince(lastSave) > 2 {
+            save(finished: false)
+        }
         updateNowPlaying()
     }
 

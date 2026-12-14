@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.27.0 - 2026-12-14
+- Pressing play again after a pause sends the place to the PC straight away, so Emby shows it playing again at once (it could take up to half a minute).
+
 ## 1.26.0 - 2026-12-14
 - Fixed: a downloaded book from before chapter numbers came from the PC numbered every part, the opening credits too. Its chapters are now numbered the same way as the rest: no number for the opening or end credits, and Chapter One is chapter 1.
 

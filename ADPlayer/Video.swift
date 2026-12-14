@@ -189,7 +189,8 @@ final class VideoModel: ObservableObject {
     }
 
     func playPause() {
-        if player.timeControlStatus == .paused { player.play(); paused = false; model?.say("Playing.") }
+        // (playing again: the place goes to the PC straight away, so Emby shows it playing)
+        if player.timeControlStatus == .paused { player.play(); paused = false; save(); model?.say("Playing.") }
         else { player.pause(); paused = true; save(); model?.say("Paused.") }
     }
 
