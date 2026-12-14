@@ -858,6 +858,42 @@ struct BookChapter: Codable, Hashable {
 }
 
 extension Array where Element == BookChapter {
+    /// Chapters with no numbers from the PC (a copy downloaded before it gave them): numbered here the PC's way - the
+    /// opening / end credits ("Opening Credits", "Intro", "Outro"; or a first / last part under a minute or so named
+    /// only by a number) get no number, the rest are 1, 2, 3; a part named only by its number is "Chapter 1"...
+    func numbered(_ dur: Double) -> [BookChapter] {
+        let n = count
+        if n == 0 || contains(where: { $0.known }) { return self }
+        func has(_ t: String, _ re: String) -> Bool { t.range(of: re, options: [.regularExpression, .caseInsensitive]) != nil }
+        func creditsTitle(_ t: String) -> Bool {
+            let l = t.trimmingCharacters(in: .whitespaces).lowercased()
+            return has(l, "\\b(opening|open|beginning|closing|end|ending|final)\\s+credits?\\b")
+                || has(l, "^\\W*(\\d+\\W*)?(credits?|intro|outro|audible\\s+intro|audible\\s+outro)\\W*$")
+        }
+        func generic(_ t: String) -> Bool { has(t, "^\\s*(chapter|chap\\.?|track|ch\\.?)?\\s*0*\\d{1,3}\\s*$") }
+        func len(_ i: Int) -> Double {
+            let s = self[i].start
+            let e = self[i].end > s ? self[i].end : (i + 1 < n ? self[i + 1].start : dur)
+            return Swift.max(0, e - s)
+        }
+        var credits = map { creditsTitle($0.title) }
+        var byLen = Array<Bool>(repeating: false, count: n)
+        if n >= 3 {
+            if !credits[0] && generic(self[0].title) && len(0) < 75 { credits[0] = true; byLen[0] = true }
+            if !credits[n - 1] && generic(self[n - 1].title) && len(n - 1) < 90 { credits[n - 1] = true; byLen[n - 1] = true }
+        }
+        let total = credits.filter { !$0 }.count
+        var k = 0
+        return enumerated().map { i, c in
+            if credits[i] {
+                let t = byLen[i] ? (i == 0 ? "Opening credits" : "End credits") : c.title
+                return BookChapter(start: c.start, end: c.end, title: t, num: nil, of: nil, credits: true)
+            }
+            k += 1
+            return BookChapter(start: c.start, end: c.end, title: generic(c.title) ? "Chapter \(k)" : c.title, num: k, of: total, credits: nil)
+        }
+    }
+
     /// "Chapter 3 of 20" - or "Opening credits", with no number.
     func short(_ i: Int) -> String {
         guard indices.contains(i) else { return "" }

@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.26.0 - 2026-12-14
+- Fixed: a downloaded book from before chapter numbers came from the PC numbered every part, the opening credits too. Its chapters are now numbered the same way as the rest: no number for the opening or end credits, and Chapter One is chapter 1.
+
 ## 1.25.0 - 2026-12-13
 Playing together:
 - **Only the one who started it controls it** (on any of their devices): Play, Pause, skips, the next episode, the speed and Stop for everyone. They can let someone else too, from the buttons under the people - this time, or always. Settings: "Who can control playing together" keeps the people always let. For anyone else, Pause pauses just them and Play catches them up; Stop leaves.

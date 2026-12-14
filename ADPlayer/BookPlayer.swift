@@ -257,7 +257,7 @@ final class BookPlayer: ObservableObject {
                 self.title = b.title
                 self.author = b.author ?? ""
                 self.duration = b.duration
-                self.chapters = b.chapters
+                self.chapters = b.chapters.numbered(b.duration)
                 if let s = saved, saved?.detail != nil {
                     let list: [(String, Double, Double)] = (b.segs?.isEmpty == false) ? b.segs!.map { ($0.url, $0.start, $0.duration) }
                                                                                      : b.tracks.map { ($0.url, $0.start, $0.duration) }

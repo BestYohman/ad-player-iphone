@@ -170,7 +170,7 @@ extension AppModel {
                 let b = try await api.post("api/play/cast/book", ["id": id], as: CastBook.self)
                 guard self.cst === me else { return }
                 me.title = b.title; me.author = b.author ?? ""; me.duration = b.duration; me.cover = b.cover ?? ""
-                me.chapters = b.chapters; me.tracks = b.tracks
+                me.chapters = b.chapters.numbered(b.duration); me.tracks = b.tracks
                 guard !me.tracks.isEmpty else { self.say("That book has no audio."); self.castDrop(me); return }
                 var pos = at ?? (resume && !b.finished ? max(0, b.position - 2) : 0)
                 if pos >= me.duration - 2 { pos = 0 }
