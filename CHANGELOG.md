@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.28.0 - 2026-12-14
+- Playing together: the line at the top says who paused it - "Paused by Jen" - also when someone pauses just themselves (when someone else controls it), instead of still saying "Playing with" them. The others don't wait for, or go back to, someone paused just themselves. "What happened" is gone.
+
 ## 1.27.0 - 2026-12-14
 - Pressing play again after a pause sends the place to the PC straight away, so Emby shows it playing again at once (it could take up to half a minute).
 

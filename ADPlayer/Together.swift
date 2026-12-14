@@ -264,7 +264,9 @@ final class Together: ObservableObject {
                     "ready": ready ? "1" : "0", "buf": isStuck ? "1" : "0", "iseq": String(iseqLoaded),
                     "sk": String(skips), "stl": String(stalls),
                     // which skip this phone has got to, and whether it is still loading there (the others wait for it)
-                    "jseq": String(jseq), "ld": (!ready || loading) ? "1" : "0"]
+                    "jseq": String(jseq), "ld": (!ready || loading) ? "1" : "0",
+                    // paused here only (someone else controls it): the others are told, and don't wait for it
+                    "hold": localHold ? "1" : "0"]
         // how long a beat takes there and back, in seconds (the PC allows for it when it works out who is behind) -
         // only once it's been measured
         if !samples.isEmpty { form["rtt"] = String(format: "%.3f", rtt) }

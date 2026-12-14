@@ -1331,9 +1331,6 @@ struct TogetherControls: View {
                         Text("Now: \(Together.offLabel(together.phoneOff(tv))). Each choice is heard at once.")
                     }
             }
-            if let ev = together.room?.events, !ev.isEmpty {
-                NavigationLink("What happened") { TogetherEvents(together: together) }
-            }
         } header: {
             Heading("Playing together")
         }
