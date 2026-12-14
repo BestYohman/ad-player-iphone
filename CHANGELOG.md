@@ -6,6 +6,7 @@ Install with Sideloadly.
 ## 1.30.0 - 2026-12-14
 - Play together partners: on a show's or film's page, or a book's or title's About page, "Play together partner" asks someone to be your partner for it (it starts when they say yes - the answer is on Home, with a notification). Whenever either of you plays it, the other gets a Join and a notification, and joins in step without it stopping. "Keep me updated" (each chooses): your place follows your partner's, whoever is further on, whether you play together or not.
 - A book or audio description playing on this phone alone can be joined by your partner: it carries on here as it is, playing together.
+- Playing together: when someone stops it for everyone, this phone ends straight away instead of first trying to join it again.
 
 ## 1.29.0 - 2026-12-14
 - Audiobooks listened to while the PC couldn't be reached (a downloaded book, with no connection) now count in Audiobookshelf: the app keeps a note of the listening and sends it once the PC can be reached, and it's added as a listening session on the day it happened.

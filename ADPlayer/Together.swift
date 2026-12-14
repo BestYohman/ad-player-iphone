@@ -288,7 +288,7 @@ final class Together: ObservableObject {
         guard active else { return }
         if r.gone == true {
             let msg = r.msg ?? "Playing together has ended."
-            if r.left == true { end(nil) } else { rejoin(msg) }
+            if r.left == true { end(nil) } else if r.over == true { end(msg) } else { rejoin(msg) }
             return
         }
         guard r.id != nil else { return }

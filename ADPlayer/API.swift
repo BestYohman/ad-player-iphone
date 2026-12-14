@@ -488,6 +488,8 @@ struct Room: Decodable, Equatable {
     let notReady: [String]?
     let gone: Bool?
     let left: Bool?
+    /// (PC 2.76.0) gone because it's over (stopped for everyone, or finished) - not to be joined again
+    var over: Bool? = nil
     let jseq: Int?
     /// (PC 2.44.0) one line saying what's going on, what each phone is doing, and what happened lately
     let status: String?
@@ -507,7 +509,7 @@ struct Room: Decodable, Equatable {
     let isOwner: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, item, title, iseq, run, want, waiting, hold, pos, rate, runtime, by, role, msg, others, gone, left, jseq
+        case id, kind, item, title, iseq, run, want, waiting, hold, pos, rate, runtime, by, role, msg, others, gone, left, over, jseq
         case status, people, events, srv, pos0, members, owner
         case canControl = "can_control"
         case isOwner = "is_owner"
