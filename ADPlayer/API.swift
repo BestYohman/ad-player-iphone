@@ -997,9 +997,11 @@ struct ListenJob: Decodable {
     let url: String?
     let fullURL: String?
     let hasAD: Bool?
+    /// (PC 2.76.0) made on the go from this second of the video (playing together) - its own time starts there
+    var from: Double? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, state, progress, error, title, playable, url
+        case id, state, progress, error, title, playable, url, from
         case fullURL = "full_url"
         case hasAD = "has_ad"
         case runtimeTicks = "runtime_ticks"

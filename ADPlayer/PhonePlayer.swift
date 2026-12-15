@@ -87,9 +87,12 @@ final class PhonePlayer: ObservableObject {
     var wasPlaying: Bool { canControl && ((player?.rate ?? 0) != 0 || Date().timeIntervalSince(lastPlaying) < 2.5) }
 
     func currentTime() -> Double {
-        let t = player?.currentTime().seconds ?? position
-        return t.isFinite ? t : position
+        guard let t = player?.currentTime().seconds, t.isFinite else { return position }
+        return t + offset
     }
+
+    /// Playing together: its audio made on the go from this second of the video (the player's own time starts there).
+    private var offset: Double = 0
 
     // MARK: starting
 
@@ -101,6 +104,7 @@ final class PhonePlayer: ObservableObject {
         generation += 1
         let gen = generation
         together = startAt != nil
+        offset = 0
         if together {
             togetherItem = item
             togetherAt = startAt ?? 0
@@ -146,7 +150,10 @@ final class PhonePlayer: ObservableObject {
             do {
                 var soundtrack = startAny
                 func prepare() async throws -> ListenJob {
-                    try await api.post("api/play/listen/prepare", ["item": item.id, "fmt": "hls", "any": soundtrack], as: ListenJob.self)
+                    var form = ["item": item.id, "fmt": "hls", "any": soundtrack]
+                    // playing together: made on the go from where everyone is - not the whole video first
+                    if let at = startAt { form["live"] = "1"; form["from"] = String(format: "%.1f", at) }
+                    return try await api.post("api/play/listen/prepare", form, as: ListenJob.self)
                 }
                 var job = try await prepare()
                 guard let self = self, gen == self.generation else { return }
@@ -166,60 +173,28 @@ final class PhonePlayer: ObservableObject {
                 self.hasNext = job.hasNext ?? self.hasNext
                 self.hasAD = job.hasAD ?? true
                 self.jobID = job.id
-                var readySince: Date?
-                var askedAgain = false
                 // The PC makes the audio in small pieces; playing can start once the first ones exist
                 // (or, when carrying on part way through, once it has got past that point).
                 while true {
                     if job.state == "failed" { throw APIError.server(job.error ?? "Couldn't get the audio ready.") }
-                    let farEnough = resumeAt <= 5 || (job.encodedSeconds ?? 0) >= resumeAt + 15
+                    let from = job.from ?? 0
+                    let farEnough = resumeAt <= 5 || from + (job.encodedSeconds ?? 0) >= resumeAt + 15
                     let canStream = job.url != nil && (job.state == "ready" || ((job.playable ?? false) && farEnough))
-                    // playing together: the whole audio comes onto the phone first (so the network can't make
-                    // anyone wait later); on her own it starts as soon as the first part is made
-                    if startAt != nil {
-                        if job.state == "ready" && job.fullURL != nil { break }
-                        // ready, but the whole file isn't there (it couldn't be made): asked for once more, then streamed
-                        if job.state == "ready" {
-                            if readySince == nil { readySince = Date() }
-                            if !askedAgain, Date().timeIntervalSince(readySince ?? Date()) > 15 {
-                                askedAgain = true
-                                job = try await prepare()
-                                guard gen == self.generation else { return }
-                                self.jobID = job.id
-                                continue
-                            }
-                            if Date().timeIntervalSince(readySince ?? Date()) > 45 && canStream { break }
-                        }
-                        // still not on the phone after a minute (or after a problem): streamed from the PC
-                        if canStream && (Date().timeIntervalSince(self.togetherSince) > 60 || self.togetherFails > 0) { break }
-                    } else if canStream { break }
+                    // it starts as soon as it's made a little past where it plays from (playing together: made from there)
+                    if canStream { break }
                     self.progress = Int(job.progress ?? 0)
                     try await Task.sleep(nanoseconds: 1_000_000_000)
                     guard gen == self.generation else { return }
                     job = try await api.get("api/play/listen/job/\(job.id)", as: ListenJob.self)
                     guard gen == self.generation else { return }
                 }
-                if startAt != nil, let full = job.fullURL, let fullURL = api.media(full) {
-                    self.progress = 100
-                    var file: URL?
-                    for _ in 0..<20 {
-                        file = await Downloads.get(fullURL, name: "\(job.id).m4a")
-                        if file != nil || gen != self.generation { break }
-                        try await Task.sleep(nanoseconds: 3_000_000_000)    // the connection dropped: try again
-                    }
-                    guard gen == self.generation else { return }
-                    if let f = file {
-                        self.localFile = f
-                        self.mediaPath = job.url
-                        self.begin(url: f, at: startAt ?? 0, gen: gen, play: false, announce: false)
-                        return
-                    }
-                }
+                self.progress = 100
                 guard let path = job.url, let url = api.media(path) else { throw APIError.server("Couldn't get the audio ready.") }
                 self.mediaPath = path
+                self.offset = startAt != nil ? (job.from ?? 0) : 0
                 let at = startAt ?? (resumeAt > 5 ? resumeAt : 0)
-                self.begin(url: url, at: at, gen: gen, play: startAt == nil, announce: startAt == nil)
-                self.fetchWhole(gen: gen)
+                self.begin(url: url, at: max(0, at - self.offset), gen: gen, play: startAt == nil, announce: startAt == nil)
+                if startAt == nil { self.fetchWhole(gen: gen) }
             } catch is CancellationError {
                 return
             } catch {
@@ -304,7 +279,7 @@ final class PhonePlayer: ObservableObject {
                 self.reconnecting = false
                 self.retries = 0
                 self.togetherFails = 0
-                self.position = start
+                self.position = start + self.offset
                 if play { self.player?.play() }
                 self.updateNowPlaying()
                 if announce {
@@ -334,7 +309,7 @@ final class PhonePlayer: ObservableObject {
 
     private func tick(_ seconds: Double) {
         guard seconds.isFinite, didStart else { return }
-        position = seconds
+        position = seconds + offset
         if player?.timeControlStatus == .playing {
             lastPlaying = Date()
             if Date().timeIntervalSince(lastSave) > 30 { save(finished: false) }
@@ -346,7 +321,7 @@ final class PhonePlayer: ObservableObject {
     /// Builds the player again at the same place, from the phone's own copy if there is one, else from the PC.
     private func reload(play: Bool, at given: Double? = nil) {
         guard active, let api = api() else { return }
-        let at = given ?? (didStart ? currentTime() : pendingStart)
+        let at = given ?? (didStart ? currentTime() : pendingStart + offset)
         let url: URL?
         if let f = localFile { url = f } else if let path = mediaPath { url = api.media(path) } else { url = nil }
         guard let url = url else { return }
@@ -354,7 +329,7 @@ final class PhonePlayer: ObservableObject {
         let gen = generation
         tearDown()
         position = at
-        begin(url: url, at: at, gen: gen, play: play, announce: false)
+        begin(url: url, at: max(0, at - offset), gen: gen, play: play, announce: false)
     }
 
     private func lostConnection(gen: Int) {
@@ -393,7 +368,7 @@ final class PhonePlayer: ObservableObject {
         configureAudioSession()
         guard player != nil else { return }                 // still getting ready: it starts with the new one
         let play = !paused && !together
-        reload(play: play, at: didStart ? position : pendingStart)
+        reload(play: play, at: didStart ? position : pendingStart + offset)
     }
 
     /// Downloads the whole track in the background, then plays from the phone's copy.
@@ -492,8 +467,18 @@ final class PhonePlayer: ObservableObject {
 
     func seek(to t: Double, quiet: Bool = false) {
         guard let p = player, didStart else { return }
+        // playing together, made on the go from `offset`: before it, or past what's made so far (not the end) - made
+        // from there instead (the others wait a moment for this phone, as for any loading)
+        if together, localFile == nil, let item = togetherItem {
+            let rel = t - offset
+            let made = p.currentItem?.seekableTimeRanges.last.map { CMTimeRangeGetEnd($0.timeRangeValue).seconds } ?? .infinity
+            if rel < -1 || (made.isFinite && rel > made - 2 && offset + made < duration - 3) {
+                start(item, resume: false, together: max(0, t))
+                return
+            }
+        }
         position = t
-        p.seek(to: CMTime(seconds: t, preferredTimescale: 600)) { [weak self] _ in
+        p.seek(to: CMTime(seconds: max(0, t - offset), preferredTimescale: 600)) { [weak self] _ in
             Task { @MainActor in self?.updateNowPlaying() }
         }
         if !quiet { say("Now at \(Speak.position(t)).") }
