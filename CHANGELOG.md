@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.31.1 - 2026-12-14
+- Home: when the TV is playing something there's a Join for (a partner's, or someone else's), only the Join shows - not the TV's Now playing as well.
+
 ## 1.31.0 - 2026-12-14
 - Playing together: the audio starts in a few seconds wherever everyone is - the PC makes it on the go from there, instead of the whole audio being made and downloaded first. Skipping somewhere not made yet takes a few seconds. (Needs the PC's 2.77.0.)
 

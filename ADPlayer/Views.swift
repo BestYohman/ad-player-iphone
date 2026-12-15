@@ -531,7 +531,11 @@ struct NowPlayingRow: View {
             if book.active { return book.title }
             return phone.active ? phone.title : nil
         }
-        if let s = tv.status, s.playing { return s.title ?? s.text }
+        if let s = tv.status, s.playing {
+            // the TV playing what there's a Join for (someone else's, or a partner's): just the Join
+            if together.invites.contains(where: { ($0.item != nil && $0.item == s.itemID) || $0.title == s.title }) { return nil }
+            return s.title ?? s.text
+        }
         return nil
     }
 }

@@ -565,8 +565,9 @@ struct Invite: Decodable, Identifiable, Hashable {
     /// (PC 2.76.0) a play together partner's playing it (on that show, film or book), and whether it's heard ("audio")
     var partner: Bool? = nil
     var mode: String? = nil
+    var item: String? = nil
     enum CodingKeys: String, CodingKey {
-        case id, title, by, kind, names, invited, tv, dev, partner, mode
+        case id, title, by, kind, names, invited, tv, dev, partner, mode, item
         case mine = "self"
         case invitedBy = "invited_by"
         case invitedAgo = "invited_ago"
