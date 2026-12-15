@@ -21,7 +21,7 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # a version already published from another commit isn't replaced: the version number needs raising first
       - name: Check this version isn't published from another commit
@@ -88,7 +88,7 @@ jobs:
           cp -R build/Release-iphoneos/ADPlayer.app out/Payload/
           cd out && zip -qr ../ADPlayer.ipa Payload
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ADPlayer
           path: ADPlayer.ipa
