@@ -1077,7 +1077,7 @@ struct NowPlayingView: View {
             .navigationTitle("Now playing")
             .navigationBarTitleDisplayMode(.inline)
             .homeBar()
-            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { clock = $0 }
+            .onReceive(PlayHeader.everySecond) { clock = $0 }
         }
     }
 
@@ -1339,7 +1339,7 @@ struct TogetherControls: View {
                    left: pl.total > 0 ? PlayHeader.left(pl.pos, pl.total, paused: together.paused) : nil,
                    value: placeText(pl.pos, pl.total),
                    move: { by in together.command(by < 0 ? "back30" : "fwd30") })
-            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { clock = $0 }
+            .onReceive(PlayHeader.everySecond) { clock = $0 }
         // then the buttons
         Section {
             Button(together.paused ? "Play" : "Pause") { together.command("playpause") }
@@ -1443,7 +1443,10 @@ struct PlayHeader: View {
         }
     }
 
-    /// "Playing. 1 hour 5 minutes in, of 25 hours."
+    /// one clock for the Now playing screens (not a new one each time a screen is drawn)
+    static let everySecond = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    /// "Playing. 1 hour 5 minutes 12 seconds in, of 25 hours."
     static func status(_ state: String, _ pos: Double, _ total: Double) -> String {
         var s = state + " " + Speak.exact(pos) + " in"
         if total > 0 { s += ", of " + Speak.duration(total) }
