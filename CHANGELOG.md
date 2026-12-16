@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.34.1 - 2026-12-16
+- History and Stats without sight: in Settings, under "What you played".
+
 ## 1.34.0 - 2026-12-16
 - Now playing (no vision): read top to bottom - its name first, then the chapter, how it's going and where it is (swipe up or down for 30 seconds), and the time left (and when it ends); the buttons after that, then who's playing together.
 - Playing together: one Stop - whoever controls it is asked whether it's just them or everyone; the Leave button and Where am I? are gone (Siri's "Where am I" stays).

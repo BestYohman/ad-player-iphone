@@ -123,6 +123,12 @@ struct SetupView: View {
                 }
                 if !first {
                     Section {
+                        NavigationLink("History - what you played, day by day") { HistoryView() }
+                        NavigationLink("Stats - a week, a month or a year") { StatsView() }
+                    } header: {
+                        Text("What you played")
+                    }
+                    Section {
                         NavigationLink("Titles in lists") { ListsSettingsView() }
                         NavigationLink("Sound") { SoundSettingsView() }
                         NavigationLink("Video quality") { QualitySettingsView() }
