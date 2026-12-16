@@ -143,7 +143,7 @@ struct StatsView: View {
                     Text("Year").tag("year")
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: range) { _, _ in at = ""; Task { await load() } }
+                .onChange(of: range) { _ in at = ""; Task { await load() } }
                 if let x = d {
                     HStack {
                         Button("‹ Before") { at = x.prev ?? ""; Task { await load() } }
