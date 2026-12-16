@@ -546,6 +546,12 @@ struct YouPage: View {
                 Text((model.startAd ? "Start with audio description" : "Start with the usual sound track") + (model.soundLang.isEmpty ? "" : ", in \(model.soundLangName)") + ".")
             }
             Section {
+                NavigationLink("History") { HistoryView() }
+                NavigationLink("Stats") { StatsView() }
+            } header: { Heading("What you played") } footer: {
+                Text("History: day by day. Stats: your week, month or year - books, films and TV.")
+            }
+            Section {
                 NavigationLink("Downloads") { DownloadsView() }
                 NavigationLink("The PC and downloads") { SetupView(first: false, pushed: true) }
                 if model.me?.admin == true {

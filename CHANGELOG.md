@@ -3,6 +3,11 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.33.0 - 2026-12-16
+- History (in Settings): what you played, a day at a time - each title once with its time that day; open it for when, how long, on which device and who with. (Needs the PC's 2.80.0.)
+- Stats (in Settings): a week, a month or a year, and the ones before - the time played with a chart, books, films and TV with the most played, time played together, and highlights.
+- Admins: anyone's history and stats in Admin, Server.
+
 ## 1.32.0 - 2026-12-16
 - Play together partners: Keep me updated starts on for both (the PC's 2.79.0) - and turning it on catches you up at once.
 - Playing together: what this phone does to get ready (each piece of a book, when it's ready, any error) goes to the PC's log, to find where it can get stuck saying "loading" while it plays.
