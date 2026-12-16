@@ -30,6 +30,9 @@ final class BookPlayer: ObservableObject {
     var api: @MainActor () -> API? = { nil }
     var say: @MainActor (String) -> Void = { _ in }
     var onEnded: @MainActor () -> Void = {}
+    /// Playing together: each step of getting the book ready goes to the PC's log (to see where a phone gets stuck).
+    var trace: ((String) -> Void)?
+
     /// Set while listening together: the end of the book goes to the shared clock.
     var togetherEnded: (@MainActor () -> Void)?
 
@@ -191,6 +194,7 @@ final class BookPlayer: ObservableObject {
     /// at: start here (seconds into the book), e.g. a chapter. Otherwise her place when resume is true.
     /// noplay: get ready at that place without playing (listening together: the shared clock says when).
     func start(id: String, label: String, resume: Bool, at: Double?, noplay: Bool = false) {
+        if noplay { trace?("book: getting \(id) ready at \(Int(at ?? -1)) s") }
         if !noplay && active && !preparing && bookID == id, let at = at {          // a chapter of the book that's playing
             seek(to: at)
             if paused { play() }
@@ -316,6 +320,7 @@ final class BookPlayer: ObservableObject {
     /// this phone - the screen stays, and Leave still works).
     private func togetherFailed(_ message: String) {
         guard together, let a = startArgs else { return }
+        trace?("book: failed - \(message)")
         togetherFails += 1
         let n = togetherFails
         if n == 1 { say(message + " Trying again.") }
@@ -355,12 +360,14 @@ final class BookPlayer: ObservableObject {
         let lg = loadGeneration
         if pieces && localPiece(i) == nil && !streamPieces.contains(i) {
             let id = bookID
+            if together { trace?("book: fetching piece \(i) of \(tracks.count) (\(Int(t.duration)) s) onto the phone") }
             p.pause()                                     // the piece it was on doesn't carry on meanwhile
             fetchTask?.cancel()
             fetchTask = Task { [weak self] in
                 guard let self = self, let u = api.media(t.url) else { return }
                 let f = await Downloads.fetch(u, to: BookParts.file(id, i, t.url))
                 guard lg == self.loadGeneration, self.active, self.bookID == id else { return }
+                if self.together { self.trace?(f == nil ? "book: piece \(i) didn't arrive - streaming it" : "book: piece \(i) is on the phone") }
                 if f == nil {
                     self.streamPieces.insert(i)
                     if !self.together { self.say("The connection is slow - playing straight from the PC.") }
@@ -400,6 +407,7 @@ final class BookPlayer: ObservableObject {
 
     private func itemStatusChanged(_ status: AVPlayerItem.Status, lg: Int, index: Int, offset: Double, direct: Bool, play: Bool, announce: Bool) {
         guard lg == loadGeneration, let p = player else { return }
+        if together { trace?("book: part \(index) " + (status == .failed ? "failed: \(p.currentItem?.error?.localizedDescription ?? "?")" : status == .readyToPlay ? "can play (switching \(switching))" : "status \(status.rawValue)")) }
         if status == .failed {
             if BookPlayer.isNetwork(p.currentItem?.error) && retries < 60 {   // the connection: try again shortly
                 lostConnection(lg)
@@ -441,6 +449,7 @@ final class BookPlayer: ObservableObject {
 
     private func partReady(lg: Int, play: Bool, announce: Bool) {
         guard lg == loadGeneration, let p = player else { return }
+        if together { trace?("book: ready" + (reconnecting ? " (after reconnecting)" : "")) }
         switching = false
         preparing = false
         if reconnecting { say("Back again.") }
@@ -500,6 +509,7 @@ final class BookPlayer: ObservableObject {
 
     private func lostConnection(_ lg: Int) {
         guard lg == loadGeneration, active, retryTask == nil else { return }
+        if together { trace?("book: lost the connection (try \(retries + 1))") }
         let wasPlaying = (player?.rate ?? 0) != 0 || !paused
         retries += 1
         if !reconnecting && !together { say("The connection dropped - carrying on as soon as it's back.") }

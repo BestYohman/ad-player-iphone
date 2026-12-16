@@ -1174,3 +1174,8 @@ struct AdminLink: Decodable {
     let url: String?
     let error: String?
 }
+
+/// {"ok": true} (the PC's log took it).
+struct OKResponse: Decodable {
+    let ok: Bool?
+}

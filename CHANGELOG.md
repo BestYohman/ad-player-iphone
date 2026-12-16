@@ -3,6 +3,10 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.32.0 - 2026-12-16
+- Play together partners: Keep me updated starts on for both (the PC's 2.79.0) - and turning it on catches you up at once.
+- Playing together: what this phone does to get ready (each piece of a book, when it's ready, any error) goes to the PC's log, to find where it can get stuck saying "loading" while it plays.
+
 ## 1.31.1 - 2026-12-14
 - Home: when the TV is playing something there's a Join for (a partner's, or someone else's), only the Join shows - not the TV's Now playing as well.
 

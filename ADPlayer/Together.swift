@@ -164,6 +164,8 @@ final class Together: ObservableObject {
     }
 
     private func begin(_ r: Room, adopt: Bool = false) {
+        trace("playing together: \(r.title ?? "") (\(r.kind ?? ""), \(r.item ?? ""))" + (adopt ? " - carrying on what plays here" : ""))
+        book?.trace = { [weak self] m in self?.trace(m) }
         roomID = r.id ?? ""
         kind = r.kind ?? ""
         iseq = 0
@@ -254,10 +256,39 @@ final class Together: ObservableObject {
 
     // MARK: every second
 
+    // MARK: the record of playing together, for the PC's log (where a phone gets stuck)
+    private var traceLines: [String] = []
+    private var traceSending = false
+    private var lastTraced = ""
+    func trace(_ msg: String) {
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.locale = Locale(identifier: "en_US_POSIX")
+        traceLines.append(f.string(from: Date()) + " " + msg)
+        if traceLines.count > 300 { traceLines.removeFirst(traceLines.count - 300) }
+        guard !traceSending else { return }
+        traceSending = true
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self = self else { return }
+            while !self.traceLines.isEmpty, let api = self.api {
+                let batch = Array(self.traceLines.prefix(40))
+                let v = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+                if (try? await api.post("api/play/clientlog", ["app": "iPhone app \(v)", "msg": batch.joined(separator: "\n")], as: OKResponse.self)) == nil {
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    continue
+                }
+                self.traceLines.removeFirst(min(batch.count, self.traceLines.count))
+            }
+            self.traceSending = false
+        }
+    }
+
     private func beat() async {
         guard let api = api, active else { return }
         keepAwake()
         let ready = mediaReady
+        // (each change of what it tells the others, for the record)
+        let said = "ready \(ready), loading \(loading)" + (kind == "book" ? ", book \(book?.bookID == room?.item ? "the room's" : "another: \(book?.bookID ?? "none") vs \(room?.item ?? "")"), active \(book?.active ?? false), playing \(mediaRate != 0)" : ", playing \(mediaRate != 0)")
+        if said != lastTraced { lastTraced = said; trace("tells the others: " + said) }
         let id = roomID
         let t0 = mono
         var form = ["cid": cid, "room": roomID, "pos": String(format: "%.2f", ready ? mediaTime : 0),
