@@ -60,6 +60,7 @@ targets:
           - Shortcuts.swift
           - Cast.swift
           - CastPlay.swift
+          - History.swift
           - Assets.xcassets
           - Info.plist
       - ADPlayerTV
