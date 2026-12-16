@@ -1026,6 +1026,17 @@ enum Speak {
         return count(s, "second")
     }
 
+    /// to the second, for Now playing: "1 hour 5 minutes 12 seconds"
+    static func exact(_ seconds: Double) -> String {
+        let t = Int(max(0, seconds.isFinite ? seconds : 0))
+        let h = t / 3600, m = (t % 3600) / 60, s = t % 60
+        var p: [String] = []
+        if h > 0 { p.append(count(h, "hour")) }
+        if m > 0 || h > 0 { p.append(count(m, "minute")) }
+        p.append(count(s, "second"))
+        return p.joined(separator: " ")
+    }
+
     /// rounded to the minute: "45 minutes", "2 hours 3 minutes"
     static func duration(_ seconds: Double) -> String {
         let m = Int((max(0, seconds.isFinite ? seconds : 0) / 60).rounded())

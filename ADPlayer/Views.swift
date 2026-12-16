@@ -1043,6 +1043,7 @@ struct NowPlayingView: View {
     @ObservedObject var book: BookPlayer
     @ObservedObject var together: Together
     @ObservedObject var tv: TVState
+    @State private var clock = Date()                  // (a clock of its own: the place read again every second)
 
     var body: some View {
         NavigationStack {
@@ -1076,23 +1077,27 @@ struct NowPlayingView: View {
             .navigationTitle("Now playing")
             .navigationBarTitleDisplayMode(.inline)
             .homeBar()
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { clock = $0 }
         }
     }
 
     @ViewBuilder private var soloControls: some View {
+                let _ = clock                          // (read again every second)
                 if model.isPhone && book.active {
+                    let bp = book.preparing ? book.position : book.currentTime()
                     PlayHeader(title: book.title + (book.author.isEmpty ? "" : ", by \(book.author)"),
-                               chapter: book.preparing ? nil : book.chapterSentence(book.position),
-                               status: book.preparing ? "Getting it ready…" : PlayHeader.status((book.paused ? "Paused" : "Playing") + " on this phone.", book.position, book.duration)
+                               chapter: book.preparing ? nil : book.chapterSentence(bp),
+                               status: book.preparing ? "Getting it ready…" : PlayHeader.status((book.paused ? "Paused" : "Playing") + " on this phone.", bp, book.duration)
                                    + (book.speed != 1 ? " Speed \(BookPlayer.number(book.speed)) times." : "") + (book.sleepText.map { " " + $0 } ?? ""),
-                               left: book.preparing ? nil : PlayHeader.left(book.position, book.duration, paused: book.paused),
+                               left: book.preparing ? nil : PlayHeader.left(bp, book.duration, paused: book.paused),
                                value: place.map { placeText($0.0, $0.1) } ?? "", move: move)
                 } else if model.isPhone && phone.active {
+                    let pp = phone.preparing ? phone.position : phone.currentTime()
                     PlayHeader(title: phone.title,
                                chapter: nil,
-                               status: phone.preparing || phone.reconnecting ? phone.statusText : PlayHeader.status((phone.paused ? "Paused" : "Playing") + " on this phone.", phone.position, phone.duration)
+                               status: phone.preparing || phone.reconnecting ? phone.statusText : PlayHeader.status((phone.paused ? "Paused" : "Playing") + " on this phone.", pp, phone.duration)
                                    + (phone.hasAD ? "" : " This one has no audio description."),
-                               left: phone.preparing ? nil : PlayHeader.left(phone.position, phone.duration, paused: phone.paused),
+                               left: phone.preparing ? nil : PlayHeader.left(pp, phone.duration, paused: phone.paused),
                                value: place.map { placeText($0.0, $0.1) } ?? "", move: move)
                 } else {
                 Section {
@@ -1313,6 +1318,7 @@ struct TogetherControls: View {
     @ObservedObject var phone: PhonePlayer          // (getting the audio ready shows how far it's got)
     @State private var askStop = false
     @State private var askTiming = false
+    @State private var clock = Date()                  // (a clock of its own: the place read again every second)
 
     /// The others in it, once each (a person on two devices is one).
     private var tgOthers: [TogetherPerson] {
@@ -1325,6 +1331,7 @@ struct TogetherControls: View {
 
     var body: some View {
         // read top to bottom: what it is, the chapter, where it is, the time left
+        let _ = clock
         let pl = together.place
         PlayHeader(title: together.room?.title ?? "Playing together",
                    chapter: together.isBook ? book.chapterSentence(pl.pos) : nil,
@@ -1332,6 +1339,7 @@ struct TogetherControls: View {
                    left: pl.total > 0 ? PlayHeader.left(pl.pos, pl.total, paused: together.paused) : nil,
                    value: placeText(pl.pos, pl.total),
                    move: { by in together.command(by < 0 ? "back30" : "fwd30") })
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { clock = $0 }
         // then the buttons
         Section {
             Button(together.paused ? "Play" : "Pause") { together.command("playpause") }
@@ -1422,8 +1430,7 @@ struct PlayHeader: View {
         Section {
             Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
             if let c = chapter, !c.isEmpty { Text(c) }
-            Text(status)
-                .accessibilityAddTraits(.updatesFrequently)
+            Text(status)          // (to the second, not read out each time - Play, Pause and skips say where it is)
                 .accessibilityValue(value)
                 .accessibilityAdjustableAction { d in
                     switch d {
@@ -1438,7 +1445,7 @@ struct PlayHeader: View {
 
     /// "Playing. 1 hour 5 minutes in, of 25 hours."
     static func status(_ state: String, _ pos: Double, _ total: Double) -> String {
-        var s = state + " " + Speak.position(pos) + " in"
+        var s = state + " " + Speak.exact(pos) + " in"
         if total > 0 { s += ", of " + Speak.duration(total) }
         return s + "."
     }
@@ -1447,7 +1454,7 @@ struct PlayHeader: View {
     static func left(_ pos: Double, _ total: Double, paused: Bool) -> String? {
         guard total > 0 else { return nil }
         let l = max(0, total - pos)
-        return "Time left: \(Speak.duration(l))." + (paused ? "" : " Ends at \(Speak.clock(Date().addingTimeInterval(l))).")
+        return "Time left: \(Speak.exact(l))." + (paused ? "" : " Ends at \(Speak.clock(Date().addingTimeInterval(l))).")
     }
 }
 
