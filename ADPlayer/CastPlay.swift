@@ -47,7 +47,6 @@ struct CastBook: Decodable {
     let tracks: [Track]
 }
 
-struct OKResponse: Decodable { let message: String? }
 
 /// What this phone is casting: the Cast device fetches it from the PC; the phone is its remote.
 @MainActor

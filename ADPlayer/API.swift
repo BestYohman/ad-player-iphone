@@ -1175,7 +1175,8 @@ struct AdminLink: Decodable {
     let error: String?
 }
 
-/// {"ok": true} (the PC's log took it).
+/// A plain answer: a message, or {"ok": true} (used by the phone and the Apple TV app).
 struct OKResponse: Decodable {
+    let message: String?
     let ok: Bool?
 }
