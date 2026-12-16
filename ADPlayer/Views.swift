@@ -1041,9 +1041,7 @@ struct NowPlayingView: View {
     var body: some View {
         NavigationStack {
             List {
-                if model.sight == "none", let e = model.npEp {      // (the list layout: the season's list opens under it)
-                    Section { Button(e.backLabel) { model.seasonGo(e) } }
-                }
+                // read top to bottom: what it is, the chapter, where it is, the time left - then the buttons
                 if together.active {
                     TogetherControls(together: together, book: book, phone: phone)
                 } else {
@@ -1057,7 +1055,9 @@ struct NowPlayingView: View {
                     if book.active && !together.active && !book.bookID.isEmpty {
                         DeleteButton(kind: "book", id: book.bookID, leaveAfter: false, before: { book.stop(saving: false, quiet: true, notify: false); model.showPlayer = false })
                     }
-                    Button("Where am I?") { model.whereAmI() }
+                    if model.sight == "none", let e = model.npEp {      // (the list layout: the season's list opens under it)
+                        Button(e.backLabel) { model.seasonGo(e) }
+                    }
                     Button("Find something else") { model.showPlayer = false }
                 }
             }
@@ -1074,6 +1074,21 @@ struct NowPlayingView: View {
     }
 
     @ViewBuilder private var soloControls: some View {
+                if model.isPhone && book.active {
+                    PlayHeader(title: book.title + (book.author.isEmpty ? "" : ", by \(book.author)"),
+                               chapter: book.preparing ? nil : book.chapterSentence(book.position),
+                               status: book.preparing ? "Getting it ready…" : PlayHeader.status((book.paused ? "Paused" : "Playing") + " on this phone.", book.position, book.duration)
+                                   + (book.speed != 1 ? " Speed \(BookPlayer.number(book.speed)) times." : "") + (book.sleepText.map { " " + $0 } ?? ""),
+                               left: book.preparing ? nil : PlayHeader.left(book.position, book.duration, paused: book.paused),
+                               value: place.map { placeText($0.0, $0.1) } ?? "", move: move)
+                } else if model.isPhone && phone.active {
+                    PlayHeader(title: phone.title,
+                               chapter: nil,
+                               status: phone.preparing || phone.reconnecting ? phone.statusText : PlayHeader.status((phone.paused ? "Paused" : "Playing") + " on this phone.", phone.position, phone.duration)
+                                   + (phone.hasAD ? "" : " This one has no audio description."),
+                               left: phone.preparing ? nil : PlayHeader.left(phone.position, phone.duration, paused: phone.paused),
+                               value: place.map { placeText($0.0, $0.1) } ?? "", move: move)
+                } else {
                 Section {
                     // swipe up or down: forward or back 30 seconds
                     Text(statusText)
@@ -1086,6 +1101,7 @@ struct NowPlayingView: View {
                             @unknown default: break
                             }
                         }
+                }
                 }
                 if model.isPhone && book.active {
                     bookControls
@@ -1302,6 +1318,39 @@ struct TogetherControls: View {
     }
 
     var body: some View {
+        // read top to bottom: what it is, the chapter, where it is, the time left
+        let pl = together.place
+        PlayHeader(title: together.room?.title ?? "Playing together",
+                   chapter: together.isBook ? book.chapterSentence(pl.pos) : nil,
+                   status: PlayHeader.status(together.stateSentence, pl.pos, pl.total),
+                   left: pl.total > 0 ? PlayHeader.left(pl.pos, pl.total, paused: together.paused) : nil,
+                   value: placeText(pl.pos, pl.total),
+                   move: { by in together.command(by < 0 ? "back30" : "fwd30") })
+        // then the buttons
+        Section {
+            Button(together.paused ? "Play" : "Pause") { together.command("playpause") }
+            Button("Back 30 seconds") { together.command("back30") }
+            Button("Forward 30 seconds") { together.command("fwd30") }
+            if together.isBook && !book.chapters.isEmpty {
+                Button("Previous chapter") { together.command("prev") }
+                Button("Next chapter") { together.command("next") }
+                NavigationLink("Chapters") { ChapterList(bookID: book.bookID, bookTitle: book.title) }
+            }
+            if together.isBook && book.ready {
+                Button("Add a bookmark here") { model.addBookmark(bookID: book.bookID, at: book.currentTime()) }
+                NavigationLink("Bookmarks") { BookmarkList(bookID: book.bookID, bookTitle: book.title) }
+            }
+            if together.hasNextEpisode {
+                Button("Next episode") { together.command("next") }
+            }
+            // Stop: whoever controls it is asked - just them, or everyone; anyone else stops just themselves
+            Button("Stop") { if together.canControl { askStop = true } else { together.leave(quiet: false) } }
+                .confirmationDialog("Stop for just you, or for everyone?", isPresented: $askStop, titleVisibility: .visible) {
+                    Button("Just me - the others carry on") { together.leave(quiet: false) }
+                    Button("Everyone", role: .destructive) { together.stopAll() }
+                    Button("Cancel", role: .cancel) {}
+                }
+        }
         Section {
             // who's in it, and what each phone is doing
             ForEach(Array((together.room?.people ?? []).enumerated()), id: \.offset) { _, p in
@@ -1339,46 +1388,6 @@ struct TogetherControls: View {
         } header: {
             Heading("Playing together")
         }
-        Section {
-            // swipe up or down: forward or back 30 seconds, for everyone
-            Text(together.statusText)
-                .accessibilityAddTraits(.updatesFrequently)
-                .accessibilityValue(placeText(together.place.pos, together.place.total))
-                .accessibilityAdjustableAction { d in
-                    switch d {
-                    case .increment: together.command("fwd30")
-                    case .decrement: together.command("back30")
-                    @unknown default: break
-                    }
-                }
-        }
-        Section {
-            Button(together.paused ? "Play" : "Pause") { together.command("playpause") }
-            Button("Back 30 seconds") { together.command("back30") }
-            Button("Forward 30 seconds") { together.command("fwd30") }
-            if together.isBook && !book.chapters.isEmpty {
-                Button("Previous chapter") { together.command("prev") }
-                Button("Next chapter") { together.command("next") }
-                NavigationLink("Chapters") { ChapterList(bookID: book.bookID, bookTitle: book.title) }
-            }
-            if together.isBook && book.ready {
-                Button("Add a bookmark here") { model.addBookmark(bookID: book.bookID, at: book.currentTime()) }
-                NavigationLink("Bookmarks") { BookmarkList(bookID: book.bookID, bookTitle: book.title) }
-            }
-            if together.hasNextEpisode {
-                Button("Next episode") { together.command("next") }
-            }
-            // asked first: it stops the others too (someone who doesn't control it just leaves)
-            if together.canControl { Button("Stop for everyone") { askStop = true }
-                .confirmationDialog("Stop for everyone?", isPresented: $askStop, titleVisibility: .visible) {
-                    Button("Stop for everyone", role: .destructive) { together.stopAll() }
-                    Button("Leave") { together.leave(quiet: false) }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("Leave stops it on this phone only. The others carry on.")
-                } }
-            Button("Leave - the others carry on") { together.leave(quiet: false) }
-        }
         if together.isBook {
             Section {
                 Picker("Speed", selection: Binding(get: { together.room?.rate ?? 1 }, set: { together.setSpeed($0) })) {
@@ -1390,6 +1399,49 @@ struct TogetherControls: View {
                 Heading("Listening")
             }
         }
+    }
+}
+
+/// What's playing, read top to bottom: its name, the chapter, how it's going and where it is (swipe up or down: 30
+/// seconds back or forward), and the time left.
+struct PlayHeader: View {
+    let title: String
+    let chapter: String?
+    let status: String
+    let left: String?
+    let value: String
+    let move: (Double) -> Void
+
+    var body: some View {
+        Section {
+            Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            if let c = chapter, !c.isEmpty { Text(c) }
+            Text(status)
+                .accessibilityAddTraits(.updatesFrequently)
+                .accessibilityValue(value)
+                .accessibilityAdjustableAction { d in
+                    switch d {
+                    case .increment: move(30)
+                    case .decrement: move(-30)
+                    @unknown default: break
+                    }
+                }
+            if let l = left, !l.isEmpty { Text(l) }
+        }
+    }
+
+    /// "Playing. 1 hour 5 minutes in, of 25 hours."
+    static func status(_ state: String, _ pos: Double, _ total: Double) -> String {
+        var s = state + " " + Speak.position(pos) + " in"
+        if total > 0 { s += ", of " + Speak.duration(total) }
+        return s + "."
+    }
+
+    /// "Time left: 23 hours 55 minutes. Ends at 3:40 PM."
+    static func left(_ pos: Double, _ total: Double, paused: Bool) -> String? {
+        guard total > 0 else { return nil }
+        let l = max(0, total - pos)
+        return "Time left: \(Speak.duration(l))." + (paused ? "" : " Ends at \(Speak.clock(Date().addingTimeInterval(l))).")
     }
 }
 

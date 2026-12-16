@@ -801,6 +801,22 @@ final class Together: ObservableObject {
         let others = r.others ?? []
         let names = others.joined(separator: " and ")
         let ready = mediaReady
+        let state = stateSentence
+        let pos = ready ? mediaTime : (r.pos ?? 0)
+        var text = (others.isEmpty ? "Playing together" : "Together with \(names)") + ": \(r.title ?? ""). \(state) \(Speak.position(pos))"
+        if let rt = r.runtime, rt > 0 { text += " of \(Speak.duration(rt))" }
+        text += "."
+        if kind == "book", let b = book, let chapter = b.chapterSentence(pos) { text += " " + chapter }
+        if ready && kind != "book" { text += phone?.hasAD == false ? " You hear the soundtrack." : " You hear the audio description." }
+        return text
+    }
+
+    /// How it's going, in a sentence: "Playing.", "Paused.", "Waiting for Jen to be ready.", "Getting the book ready."
+    var stateSentence: String {
+        guard let r = room else { return "Joining…" }
+        let others = r.others ?? []
+        let names = others.joined(separator: " and ")
+        let ready = mediaReady
         let part: String
         if kind == "book" { part = "the book" }
         else if phone?.hasAD == false && ready { part = "the soundtrack (this one has no audio description)" }
@@ -821,13 +837,7 @@ final class Together: ObservableObject {
             state = (r.want ?? false) ? "Playing." : "Paused."
         }
         if ready && !held, let st = r.status, !st.isEmpty { state = st }
-        let pos = ready ? mediaTime : (r.pos ?? 0)
-        var text = (others.isEmpty ? "Playing together" : "Together with \(names)") + ": \(r.title ?? ""). \(state) \(Speak.position(pos))"
-        if let rt = r.runtime, rt > 0 { text += " of \(Speak.duration(rt))" }
-        text += "."
-        if kind == "book", let b = book, let chapter = b.chapterSentence(pos) { text += " " + chapter }
-        if ready && kind != "book" { text += phone?.hasAD == false ? " You hear the soundtrack." : " You hear the audio description." }
-        return text
+        return state
     }
 
     /// Where it is and how long it is, in seconds (VoiceOver's value for the place).
