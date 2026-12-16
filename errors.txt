@@ -1,0 +1,6 @@
+ADPlayer/History.swift:166:21: error: cannot find 'Heading' in scope
+ADPlayer/History.swift:174:33: error: cannot find 'Heading' in scope
+ADPlayer/History.swift:179:33: error: cannot find 'Heading' in scope
+ADPlayer/History.swift:195:13: error: cannot find 'Heading' in scope
+ADPlayer/History.swift:76:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+ADPlayer/History.swift:97:21: error: cannot find 'Heading' in scope
