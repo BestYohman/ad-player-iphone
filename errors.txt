@@ -1,0 +1,1 @@
+ADPlayer/History.swift:146:18: error: 'onChange(of:initial:_:)' is only available in iOS 17.0 or newer
