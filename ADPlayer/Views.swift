@@ -142,6 +142,10 @@ struct SetupView: View {
                         Text("Auto asks iPhone how late the headphones are (AirPods are about 0.2 seconds), so both of you hear it at the same moment.")
                     }
                     Section {
+                        // (without sight: the list from Settings too - Full vision has it beside "The PC and downloads")
+                        if !pushed {
+                            NavigationLink("What's on this phone - play or remove downloads") { DownloadsView() }
+                        }
                         Toggle("Download on Wi-Fi only", isOn: $offline.wifiOnly)
                     } header: {
                         Text("Downloads")

@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.35.1 - 2026-12-17
+- Settings without sight: Downloads has what's on this phone (play or remove each), beside Download on Wi-Fi only.
+
 ## 1.35.0 - 2026-12-16
 - Now playing (no vision): where it is and the time left go to the second ("1 hour 5 minutes 12 seconds in") and are read again every second, so they no longer stick (playing together, the time left could stay put until you left the screen) - and that line isn't read out each time it changes (Play, Pause and skips say where it is).
 
