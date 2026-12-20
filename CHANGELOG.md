@@ -3,6 +3,10 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.35.2 - 2026-12-19
+- Playing together: after the phone has been asleep, it starts at the same moment as everyone else again (its clock stopped while asleep); pausing while it waits for the others to catch up stays paused; an odd start time from the PC can't close the app.
+- Casting: an odd message from a Chromecast can't close the app.
+
 ## 1.35.1 - 2026-12-17
 - Settings without sight: Downloads has what's on this phone (play or remove each), beside Download on Wi-Fi only.
 

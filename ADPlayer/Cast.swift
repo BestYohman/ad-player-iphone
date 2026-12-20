@@ -182,7 +182,8 @@ final class CastLink {
             if wt == 0 {
                 guard varint() != nil else { return nil }
             } else if wt == 2 {
-                guard let n = varint(), i + Int(n) <= b.count else { return nil }
+                // (compared as UInt64: a huge length from the TV made Int(n) stop the app)
+                guard let n = varint(), n <= UInt64(b.count - i) else { return nil }
                 let s = String(decoding: b[i..<(i + Int(n))], as: UTF8.self)
                 i += Int(n)
                 switch f { case 2: src = s; case 4: ns = s; case 6: pl = s; default: break }

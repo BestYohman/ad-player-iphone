@@ -209,7 +209,12 @@ final class Together: ObservableObject {
 
     // MARK: the room's clock
 
-    private var mono: Double { ProcessInfo.processInfo.systemUptime }
+    // (counts on while the phone sleeps - systemUptime stops then, and the room's clock was out by the time asleep)
+    private var mono: Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1_000_000_000 }
+
+    /// A wait as nanoseconds: never negative, never more than a minute, and 0 for a time that isn't a number (UInt64 of
+    /// one of those stops the app).
+    private func nanos(_ s: Double) -> UInt64 { s.isFinite ? UInt64(min(max(s, 0), 60) * 1_000_000_000) : 0 }
 
     /// Each beat brings the PC's time. Half the trip there and back is how late it is; the beats that came back quickest
     /// are the truest, so the quickest of the last 30 says how far this phone's clock is from the PC's.
@@ -456,7 +461,7 @@ final class Together: ObservableObject {
                     goTask?.cancel(); goAt = g
                     let wait = g - (mono + clockOff) - playLat      // (told early by how long this phone takes to get going)
                     goTask = Task { [weak self] in
-                        if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+                        if wait > 0 { try? await Task.sleep(nanoseconds: self?.nanos(wait) ?? 0) }
                         guard let self = self, !Task.isCancelled else { return }
                         self.goTask = nil
                         if self.room?.goAt == g && self.mediaReady && !self.held && !self.localHold { self.play(rate: base) }
@@ -476,10 +481,12 @@ final class Together: ObservableObject {
             if aheadTask == nil {
                 let wait = diff / base - playLat
                 aheadTask = Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: UInt64(max(0, wait) * 1_000_000_000))
+                    try? await Task.sleep(nanoseconds: self?.nanos(wait) ?? 0)
                     guard let self = self, !Task.isCancelled else { return }
                     self.aheadTask = nil
-                    if let rr = self.room, self.going(rr), self.mediaTime - self.target(rr) <= 0.1 + self.playLat {
+                    // (not if paused here meanwhile - Pause, headphones out - or the sound isn't ready)
+                    if !self.held && !self.localHold && self.mediaReady,
+                       let rr = self.room, self.going(rr), self.mediaTime - self.target(rr) <= 0.1 + self.playLat {
                         self.waitingAhead = false
                         self.play(rate: base)
                     }
@@ -595,6 +602,7 @@ final class Together: ObservableObject {
     /// so it isn't started again here - on the loudspeaker, say - in the meantime).
     func pauseHere(_ text: String) {
         guard active else { return }
+        aheadTask?.cancel(); aheadTask = nil
         if !canControl {
             localHold = true; pause()
             say("Paused here only - \(room?.owner ?? "someone else") controls playing together. Press Play to catch up.")
