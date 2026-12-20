@@ -166,6 +166,7 @@ final class Together: ObservableObject {
     private func begin(_ r: Room, adopt: Bool = false) {
         trace("playing together: \(r.title ?? "") (\(r.kind ?? ""), \(r.item ?? ""))" + (adopt ? " - carrying on what plays here" : ""))
         book?.trace = { [weak self] m in self?.trace(m) }
+        phone?.trace = { [weak self] m in self?.trace(m) }
         roomID = r.id ?? ""
         kind = r.kind ?? ""
         iseq = 0
@@ -253,9 +254,10 @@ final class Together: ObservableObject {
         goAt = 0
     }
 
-    private func syncSeek(_ t: Double) {
+    private func syncSeek(_ t: Double, _ why: String = "") {
         if mono - lastSeek < 1.2 { return }
         lastSeek = mono
+        trace("goes to \(hms(t))" + (why.isEmpty ? "" : " - " + why))
         seek(t)
     }
 
@@ -277,7 +279,12 @@ final class Together: ObservableObject {
             while !self.traceLines.isEmpty, let api = self.api {
                 let batch = Array(self.traceLines.prefix(40))
                 let v = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
-                if (try? await api.post("api/play/clientlog", ["app": "iPhone app \(v)", "msg": batch.joined(separator: "\n")], as: OKResponse.self)) == nil {
+                #if os(tvOS)
+                let app = "Apple TV app \(v)"
+                #else
+                let app = "iPhone app \(v)"
+                #endif
+                if (try? await api.post("api/play/clientlog", ["app": app, "msg": batch.joined(separator: "\n")], as: OKResponse.self)) == nil {
                     try? await Task.sleep(nanoseconds: 15_000_000_000)
                     continue
                 }
@@ -292,7 +299,7 @@ final class Together: ObservableObject {
         keepAwake()
         let ready = mediaReady
         // (each change of what it tells the others, for the record)
-        let said = "ready \(ready), loading \(loading)" + (kind == "book" ? ", book \(book?.bookID == room?.item ? "the room's" : "another: \(book?.bookID ?? "none") vs \(room?.item ?? "")"), active \(book?.active ?? false), playing \(mediaRate != 0)" : ", playing \(mediaRate != 0)")
+        let said = "ready \(ready), loading \(loading), stuck \(isStuck), held \(held || localHold)" + (kind == "book" ? ", book \(book?.bookID == room?.item ? "the room's" : "another: \(book?.bookID ?? "none") vs \(room?.item ?? "")"), active \(book?.active ?? false), playing \(mediaRate != 0)" : ", playing \(mediaRate != 0)")
         if said != lastTraced { lastTraced = said; trace("tells the others: " + said) }
         let id = roomID
         let t0 = mono
@@ -439,13 +446,13 @@ final class Together: ObservableObject {
                 // joining while the others are playing (or back after losing signal): it goes a little ahead of them -
                 // by how long loading takes it there - and waits for them at that spot, so it starts with them in one go
                 let lead = min(8, max(1 + 6 * rtt, seekCost * 1.3 + 0.3 + rtt))
-                syncSeek(tg + lead * base); waitingAhead = true
+                syncSeek(tg + lead * base, String(format: "joining: %.1f s behind the room - goes %.1f s ahead of it to load, and waits there", -diff, lead)); waitingAhead = true
                 if mediaRate != 0 { pause() }
                 return
             }
             // someone pressed back, forward, a chapter or the next episode: every phone goes there (the room waits
             // while every phone gets there, then all start at the same moment)
-            if abs(diff) > 0.5 { syncSeek(tg) }
+            if abs(diff) > 0.5 { syncSeek(tg, String(format: "a skip for everyone: %.1f s from the room's place", diff)) }
             if go { play(rate: base) } else if mediaRate != 0 { pause() }
             return
         }
@@ -456,7 +463,7 @@ final class Together: ObservableObject {
             let g = r.goAt ?? 0
             if clocked(r) && g > 0 && !held {
                 // ready at the place, and started at the moment everyone starts (the room set it a little ahead)
-                if abs(diff) > 0.15 { syncSeek(tg) }
+                if abs(diff) > 0.15 { syncSeek(tg, String(format: "ready to start: %.2f s from the room's place", diff)) }
                 if goAt != g {
                     goTask?.cancel(); goAt = g
                     let wait = g - (mono + clockOff) - playLat      // (told early by how long this phone takes to get going)
@@ -469,14 +476,14 @@ final class Together: ObservableObject {
                 }
             } else {
                 goTask?.cancel(); goTask = nil; goAt = 0
-                if diff > 0.25 { syncSeek(tg) }               // paused: back to where everyone is (never forward)
+                if diff > 0.25 { syncSeek(tg, String(format: "paused: %.2f s ahead of the room - back to it", diff)) }               // paused: back to where everyone is (never forward)
             }
             return
         }
         if goTask != nil { return }                         // about to start at the moment everyone starts
         // more than a second ahead: wait here, and go again right when the others get here
         if diff > 1.0 || (waitingAhead && diff > 0.05) {
-            if !waitingAhead { waitingAhead = true; skips += 1 }
+            if !waitingAhead { waitingAhead = true; skips += 1; trace(String(format: "%.2f s ahead of the others - waits for them", diff)) }
             if mediaRate != 0 { pause() }
             if aheadTask == nil {
                 let wait = diff / base - playLat
@@ -513,8 +520,21 @@ final class Together: ObservableObject {
             if abs(c) < 0.01 { c = c < 0 ? -0.01 : 0.01 }
             want = base * (1 - (c * 200).rounded() / 200)
         }
-        if mediaRate == 0 || abs(mediaRate - want) > 0.001 { play(rate: want) }
+        if mediaRate == 0 || abs(mediaRate - want) > 0.001 {
+            // (the speed, for the record: on a change of direction or size, at most every 5 seconds)
+            if (abs(want - rateSaid) >= 0.005 && mono - rateSaidAt > 5) || ((want == base) != (rateSaid == base)) {
+                rateSaid = want; rateSaidAt = mono
+                trace(String(format: "plays at %.3fx (%.2f s %@ the room)", want, ad, diff < 0 ? "behind" : "ahead of"))
+            }
+            play(rate: want)
+        }
     }
+    private func hms(_ t: Double) -> String {
+        let n = Int(max(0, t.isFinite ? t : 0))
+        return String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60)
+    }
+    private var rateSaid: Double = 1
+    private var rateSaidAt: Double = 0
 
     /// A start being timed: once the place has moved, the time it took less what it has played since is how long it
     /// took to get going (evened out with the ones before; a stall isn't learnt from).

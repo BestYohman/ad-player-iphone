@@ -35,6 +35,9 @@ final class PhonePlayer: ObservableObject {
     private var away = false                          // the PC says this phone is away from home (audio quality applies)
     private var startedItem: Item?                    // what's playing (Auto's step down starts it again from here)
     private var stallTask: Task<Void, Never>?
+    /// the record of what the player does, for the PC's log (set while playing together)
+    var trace: ((String) -> Void)?
+    private var waitSince: Date?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
     private var controlObservation: NSKeyValueObservation?
@@ -300,6 +303,12 @@ final class PhonePlayer: ObservableObject {
     }
 
     private func controlChanged(_ status: AVPlayer.TimeControlStatus) {
+        if status == .waitingToPlayAtSpecifiedRate {
+            if waitSince == nil { waitSince = Date(); trace?("audio: stopped to load at \(Int(currentTime())) s" + (localFile != nil ? " (from the phone)" : " (from the PC)")) }
+        } else if let w = waitSince {
+            waitSince = nil
+            trace?(String(format: "audio: loaded again after %.1f s", Date().timeIntervalSince(w)))
+        }
         // stopped to load for 8 seconds, away from home, on Auto: one step lower from here, for the rest of this show
         stallTask?.cancel()
         if status == .waitingToPlayAtSpecifiedRate, away, !together, localFile == nil, let item = startedItem {

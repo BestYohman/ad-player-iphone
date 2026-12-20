@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.36.2 - 2026-12-20
+- Play together: more of what the iPhone (and the Apple TV) does is written in the PC's log - where it goes and why, when it waits for the others, speed changes, stops to load and how long they last, each book part and where it plays from, and how long fetching the next ones took.
+
 ## 1.36.1 - 2026-12-20
 - Audiobooks start in a second or two: the part it starts in plays straight from the PC, not after all 10 minutes of it are on the phone (half a minute for a book in Atmos, longer playing together); the next parts are still fetched onto the phone while it plays.
 - Audiobooks: a book that's been upgraded, or played at another quality, no longer plays the parts kept on the phone from before.

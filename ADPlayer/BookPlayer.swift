@@ -70,6 +70,7 @@ final class BookPlayer: ObservableObject {
     private var away = false                  // the PC says this phone is away from home (audio quality applies)
     private var stallSince: Date?             // stopped to load since (Auto's step down)
     private var pieceWaitSince: Date?         // waiting for a piece to arrive on the phone since
+    private var waitSince: Date?              // the player stopped to load since (for the record)
     private var streamPieces = Set<Int>()     // pieces that couldn't be fetched: played straight from the PC
     private var fetchTask: Task<Void, Never>?
     private var prefetchTask: Task<Void, Never>?
@@ -374,6 +375,7 @@ final class BookPlayer: ObservableObject {
         let path = direct ? t.url : t.tx + "?t=" + String(format: "%.1f", off)
         let local = pieces ? localPiece(i) : nil
         guard let url = local ?? api.media(path) else { return }
+        trace?("book: part \(i) of \(tracks.count) " + (local != nil ? "from the phone" : "straight from the PC") + String(format: ", from %.0f s into it", off))
         statusObservation?.invalidate()
         statusObservation = nil
         if let e = endObserver { NotificationCenter.default.removeObserver(e) }
@@ -473,7 +475,11 @@ final class BookPlayer: ObservableObject {
             for (j, path) in wanted {
                 guard let self = self, gen == self.generation, !Task.isCancelled, let api = self.api(), let u = api.media(path) else { return }
                 if BookParts.have(id, j, path) != nil { continue }
-                if await Downloads.fetch(u, to: BookParts.file(id, j, path)) == nil { return }
+                let t0 = Date()
+                self.trace?("book: fetching part \(j) onto the phone")
+                guard let f = await Downloads.fetch(u, to: BookParts.file(id, j, path)) else { self.trace?("book: part \(j) didn't arrive"); return }
+                let mb = Double(((try? FileManager.default.attributesOfItem(atPath: f.path))?[.size] as? NSNumber)?.int64Value ?? 0) / 1_048_576
+                self.trace?(String(format: "book: part %d on the phone - %.1f MB in %.0f s", j, mb, Date().timeIntervalSince(t0)))
             }
         }
     }
@@ -540,6 +546,13 @@ final class BookPlayer: ObservableObject {
     }
 
     private func controlChanged(_ status: AVPlayer.TimeControlStatus) {
+        // (for the record, playing together: a stop to load, and how long it lasted)
+        if status == .waitingToPlayAtSpecifiedRate {
+            if waitSince == nil { waitSince = Date(); trace?("book: stopped to load at \(Int(currentTime())) s, part \(part) " + (localPiece(part) != nil ? "from the phone" : "from the PC")) }
+        } else if let w = waitSince {
+            waitSince = nil
+            trace?(String(format: "book: loaded again after %.1f s", Date().timeIntervalSince(w)))
+        }
         guard !switching else { return }
         let was = paused
         paused = status == .paused
