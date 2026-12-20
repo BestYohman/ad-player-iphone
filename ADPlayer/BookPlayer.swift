@@ -68,6 +68,9 @@ final class BookPlayer: ObservableObject {
     private var pieces = false                // the book comes as pieces fetched onto the phone (newer PC)
     private var offline: Offline.Saved?       // downloaded: every piece is already on the phone
     private var away = false                  // the PC says this phone is away from home (audio quality applies)
+    private var dolbyCopy = false             // the book's Dolby sound played as it is (the PC's ready-made parts)
+    /// Books whose Dolby sound didn't play on this phone: the PC's converted copy for them until the app is opened again.
+    private static var noDolby = Set<String>()
     private var stallSince: Date?             // stopped to load since (Auto's step down)
     private var pieceWaitSince: Date?         // waiting for a piece to arrive on the phone since
     private var waitSince: Date?              // the player stopped to load since (for the record)
@@ -221,6 +224,7 @@ final class BookPlayer: ObservableObject {
         chapters = []
         tracks = []
         forceTx = []
+        dolbyCopy = false
         sleepAt = nil
         sleepPosition = nil
         sleepChoice = "off"
@@ -257,6 +261,9 @@ final class BookPlayer: ObservableObject {
                     var q = ["id": id]
                     let abr = AudioQuality.ask("book:" + id)
                     if !abr.isEmpty { q["abr"] = abr }
+                    // (the phone plays Dolby itself - the PC's copied parts start at once and keep the Atmos; the PC
+                    // converted them first, most of a minute for each 10 minutes)
+                    if !BookPlayer.noDolby.contains(id) { q["can"] = "ac3,eac3" }
                     b = try await api.get("api/play/books/book", q, as: BookDetail.self)
                     place = b.position
                     finished = b.finished
@@ -266,6 +273,8 @@ final class BookPlayer: ObservableObject {
                 guard let self = self, gen == self.generation else { return }
                 guard !b.tracks.isEmpty else { throw APIError.server("That book has no audio.") }
                 self.away = b.away == true
+                self.dolbyCopy = saved?.detail == nil && b.abr == nil && !BookPlayer.noDolby.contains(id) &&
+                    b.tracks.contains { ["ac3", "eac3"].contains(($0.codec ?? "").lowercased()) }
                 self.stallSince = nil
                 self.title = b.title
                 self.author = b.author ?? ""
@@ -413,6 +422,15 @@ final class BookPlayer: ObservableObject {
                     if let f = BookParts.have(bookID, index, tracks[index].url) { try? FileManager.default.removeItem(at: f) }
                     streamPieces.insert(index)
                     load(index, offset, play: play, announce: announce)
+                    return
+                }
+                if dolbyCopy, let a = startArgs {             // its Dolby sound didn't play here: the PC's converted copy
+                    trace?("book: Dolby part \(index) didn't play (\(p.currentItem?.error?.localizedDescription ?? "?")) - the PC's converted copy instead")
+                    BookPlayer.noDolby.insert(a.id)
+                    say("This phone couldn't play the Dolby sound of \(title) as it is - playing the PC's copy instead.")
+                    let at = tracks[index].start + offset
+                    preparing = true                          // (made again from the start, not a seek in this one)
+                    start(id: a.id, label: a.label, resume: false, at: at, noplay: together)
                     return
                 }
                 let name = title

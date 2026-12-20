@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.36.3 - 2026-12-20
+- Audiobooks in Dolby (Atmos editions) play their own sound, as the TV does: they start at once and keep the surround and Atmos, instead of waiting most of a minute while the PC converted each part. If a part won't play that way, the app says so and switches by itself to the PC's converted copy.
+
 ## 1.36.2 - 2026-12-20
 - Play together: more of what the iPhone (and the Apple TV) does is written in the PC's log - where it goes and why, when it waits for the others, speed changes, stops to load and how long they last, each book part and where it plays from, and how long fetching the next ones took.
 
