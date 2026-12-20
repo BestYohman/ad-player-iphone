@@ -93,7 +93,8 @@ struct WatchRoot: View {
 struct LowSize: ViewModifier {
     let size: DynamicTypeSize?
     func body(content: Content) -> some View {
-        if let s = size { content.dynamicTypeSize(s) } else { content }
+        // at least the size chosen - never smaller than the iPhone's own text size (an Accessibility size was made smaller)
+        if let s = size { content.dynamicTypeSize(s...) } else { content }
     }
 }
 

@@ -379,6 +379,12 @@ final class Offline: ObservableObject {
         let d = Offline.dir(s.kind, s.item)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         for (i, p) in s.parts.enumerated() where !p.done {
+            // already on the phone, whole (finished in the background while the list couldn't be saved): kept, not
+            // downloaded again
+            if p.bytes > 0 && Offline.fileSize(d.appendingPathComponent(p.file)) == p.bytes {
+                update(key) { $0.parts[i].done = true }
+                continue
+            }
             guard let u = api.media(p.url) else { continue }
             fetcher.fetch(u, tag: "\(key)#\(i)", to: Offline.dirName(s.kind, s.item) + "/" + p.file)
         }

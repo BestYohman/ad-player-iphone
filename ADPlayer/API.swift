@@ -24,6 +24,12 @@ enum APIError: LocalizedError {
 }
 
 struct API {
+    /// The start of the message for an error status, and the message for an answer that isn't the PC's.
+    static let statusError = "The PC answered with an error "
+    static let oddAnswer = "The PC sent something this app didn't expect. Make sure the app on the PC is up to date."
+    /// The message isn't the PC's own "no": an error status (a proxy's page with the PC off) or an answer it didn't send.
+    static func notThePC(_ message: String) -> Bool { message.hasPrefix(statusError) || message == oddAnswer }
+
     let base: URL
 
     /// This phone's sign-in (from the PC, after signing in with the Emby user name and password). Sent with every request.
@@ -284,7 +290,7 @@ struct API {
             throw APIError.signIn(message)
         }
         if let http = result.1 as? HTTPURLResponse, http.statusCode >= 400 {
-            throw APIError.server("The PC answered with an error (\(http.statusCode)). Is the AD Player port turned on in the app's settings?")
+            throw APIError.server(API.statusError + "(\(http.statusCode)). Is the AD Player port turned on in the app's settings?")
         }
         // the PC reports problems as {"error": "..."}
         if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -294,7 +300,7 @@ struct API {
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {
-            throw APIError.server("The PC sent something this app didn't expect. Make sure the app on the PC is up to date.")
+            throw APIError.server(API.oddAnswer)
         }
     }
 }

@@ -128,6 +128,7 @@ final class VideoModel: ObservableObject {
     private var endObs: NSObjectProtocol?
 
     private var statusObs: NSKeyValueObservation?
+    private var itemObs: NSKeyValueObservation?
     private var failObs: NSObjectProtocol?
     /// Counts starts and stops: a start that's still asking the PC when another start or Stop comes is dropped.
     private var gen = 0
@@ -252,14 +253,26 @@ final class VideoModel: ObservableObject {
         failObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: pi, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.model?.say("The video stopped working. Press Stop, then start it again.") }
         }
+        // (one that never starts - the stream not there - was a black screen that said nothing)
+        itemObs = pi.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            let which = ObjectIdentifier(item)
+            Task { @MainActor in
+                guard let self = self, let now = self.player.currentItem, ObjectIdentifier(now) == which else { return }
+                self.model?.say("The video couldn't be started. Press Stop, then start it again.")
+            }
+        }
     }
 
     private func ended() {
         save(finished: true)
         guard let api = model?.api, let it = item else { return }
         let done = title
+        let g = gen
         Task {
             if self.hasNext, let r = try? await api.get("api/play/listen/next", ["item": it.id, "kind": "video"], as: NextResponse.self), let n = r.item {
+                // (Stop pressed - or something else started - while the next one was asked for: not started anyway)
+                guard g == self.gen else { return }
                 self.start(n, resume: true, show: self.shown)
             } else {
                 self.stop(saving: false)

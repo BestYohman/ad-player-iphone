@@ -3,6 +3,12 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.35.3 - 2026-12-20
+- Listening while the PC can't be reached: every minute is sent once it can be. Some could be lost or sent twice, and all of it was dropped when the PC was off behind its web address.
+- Video: pressing Stop just as an episode ends stays stopped (the next one could start anyway); a video that can't be started says so instead of a silent black screen.
+- Low vision: never makes text smaller than the iPhone's own text size.
+- Downloads: a part that finished in the background while the phone was locked isn't downloaded again.
+
 ## 1.35.2 - 2026-12-19
 - Playing together: after the phone has been asleep, it starts at the same moment as everyone else again (its clock stopped while asleep); pausing while it waits for the others to catch up stays paused; an odd start time from the PC can't close the app.
 - Casting: an odd message from a Chromecast can't close the app.
