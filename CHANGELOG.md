@@ -3,6 +3,10 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.36.0 - 2026-12-20
+- Settings: Audio quality away from home - for audiobooks and listening to a show's audio description: Auto, Original, or 256 / 192 / 128 / 96 / 64 kbps. At home it's always the original sound. Auto plays the original, and one step lower for the rest of that book or show only if it keeps stopping to load (needs the PC's 2.88.0).
+- Audiobooks in Dolby (Atmos editions): played from a 256 kbps copy, not 96 kbps; a show's audio description from its own track when it can be, not always 128 kbps.
+
 ## 1.35.3 - 2026-12-20
 - Listening while the PC can't be reached: every minute is sent once it can be. Some could be lost or sent twice, and all of it was dropped when the PC was off behind its web address.
 - Video: pressing Stop just as an episode ends stays stopped (the next one could start anyway); a video that can't be started says so instead of a silent black screen.

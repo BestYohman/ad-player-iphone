@@ -67,6 +67,9 @@ final class BookPlayer: ObservableObject {
     private var together = false
     private var pieces = false                // the book comes as pieces fetched onto the phone (newer PC)
     private var offline: Offline.Saved?       // downloaded: every piece is already on the phone
+    private var away = false                  // the PC says this phone is away from home (audio quality applies)
+    private var stallSince: Date?             // stopped to load since (Auto's step down)
+    private var pieceWaitSince: Date?         // waiting for a piece to arrive on the phone since
     private var streamPieces = Set<Int>()     // pieces that couldn't be fetched: played straight from the PC
     private var fetchTask: Task<Void, Never>?
     private var prefetchTask: Task<Void, Never>?
@@ -250,7 +253,10 @@ final class BookPlayer: ObservableObject {
                         finished = fresh.finished
                     }
                 } else {
-                    b = try await api.get("api/play/books/book", ["id": id], as: BookDetail.self)
+                    var q = ["id": id]
+                    let abr = AudioQuality.ask("book:" + id)
+                    if !abr.isEmpty { q["abr"] = abr }
+                    b = try await api.get("api/play/books/book", q, as: BookDetail.self)
                     place = b.position
                     finished = b.finished
                     // a place kept on the phone that the PC hasn't had yet is the newest
@@ -258,6 +264,8 @@ final class BookPlayer: ObservableObject {
                 }
                 guard let self = self, gen == self.generation else { return }
                 guard !b.tracks.isEmpty else { throw APIError.server("That book has no audio.") }
+                self.away = b.away == true
+                self.stallSince = nil
                 self.title = b.title
                 self.author = b.author ?? ""
                 self.duration = b.duration
@@ -362,6 +370,7 @@ final class BookPlayer: ObservableObject {
             let id = bookID
             if together { trace?("book: fetching piece \(i) of \(tracks.count) (\(Int(t.duration)) s) onto the phone") }
             p.pause()                                     // the piece it was on doesn't carry on meanwhile
+            pieceWaitSince = Date()
             fetchTask?.cancel()
             fetchTask = Task { [weak self] in
                 guard let self = self, let u = api.media(t.url) else { return }
@@ -376,6 +385,7 @@ final class BookPlayer: ObservableObject {
             }
             return
         }
+        pieceWaitSince = nil
         let direct = pieces || (!forceTx.contains(i) && BookPlayer.playsDirectly(t))
         base = direct ? 0 : off
         let path = direct ? t.url : t.tx + "?t=" + String(format: "%.1f", off)
@@ -560,6 +570,23 @@ final class BookPlayer: ObservableObject {
     }
 
     private func tick() {
+        // stopped to load for 8 seconds - waiting for the next piece to arrive, or the player waiting for more - away
+        // from home, on Auto: one step lower from here, for the rest of this book
+        if active, !preparing, wantPlay, away, offline == nil, !together {
+            let stuck = (switching && pieceWaitSince != nil) || (!switching && player?.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+            if stuck {
+                let since = stallSince ?? Date()
+                stallSince = since
+                if Date().timeIntervalSince(since) >= 8, let next = AudioQuality.stepDown("book:" + bookID) {
+                    stallSince = nil
+                    let (id, label) = (bookID, title)
+                    let at = currentTime()                // (while a piece loads: where it's loading from)
+                    say("The connection is slow - playing the book at \(next) kbps.")
+                    start(id: id, label: label, resume: false, at: at)
+                    return
+                }
+            } else { stallSince = nil }
+        }
         guard active, !preparing, !switching else { return }
         position = currentTime()
         let playing = (player?.rate ?? 0) != 0

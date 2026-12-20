@@ -981,6 +981,9 @@ struct BookDetail: Codable {
     let finished: Bool
     let cover: String?
     let segs: [BookSeg]?
+    /// the PC says this phone is away from home (the audio quality setting applies), and the bitrate it used
+    let away: Bool?
+    let abr: Int?
 }
 
 /// A piece of a book as the phone fetches it: a part as it is, or 10 minutes of a long file.
@@ -1006,9 +1009,11 @@ struct ListenJob: Decodable {
     let hasAD: Bool?
     /// (PC 2.76.0) made on the go from this second of the video (playing together) - its own time starts there
     var from: Double? = nil
+    /// (PC 2.88.0) this phone is away from home (the audio quality setting applies)
+    var away: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, state, progress, error, title, playable, url, from
+        case id, state, progress, error, title, playable, url, from, away
         case fullURL = "full_url"
         case hasAD = "has_ad"
         case runtimeTicks = "runtime_ticks"

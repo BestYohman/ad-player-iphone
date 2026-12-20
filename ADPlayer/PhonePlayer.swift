@@ -31,6 +31,9 @@ final class PhonePlayer: ObservableObject {
     private var jobID: String?
     private var mediaPath: String?                    // the stream on the PC
     private var localFile: URL?                       // the whole track, once it's on the phone
+    private var away = false                          // the PC says this phone is away from home (audio quality applies)
+    private var startedItem: Item?                    // what's playing (Auto's step down starts it again from here)
+    private var stallTask: Task<Void, Never>?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
     private var controlObservation: NSKeyValueObservation?
@@ -146,17 +149,22 @@ final class PhonePlayer: ObservableObject {
         }
 
         let startAny = anyAudio
+        startedItem = item
+        away = false
+        let abr = startAt == nil ? AudioQuality.ask("ad:" + item.id) : ""
         startTask = Task { [weak self] in
             do {
                 var soundtrack = startAny
                 func prepare() async throws -> ListenJob {
                     var form = ["item": item.id, "fmt": "hls", "any": soundtrack]
+                    if !abr.isEmpty { form["abr"] = abr }
                     // playing together: made on the go from where everyone is - not the whole video first
                     if let at = startAt { form["live"] = "1"; form["from"] = String(format: "%.1f", at) }
                     return try await api.post("api/play/listen/prepare", form, as: ListenJob.self)
                 }
                 var job = try await prepare()
                 guard let self = self, gen == self.generation else { return }
+                self.away = job.away == true
                 if soundtrack == "0" && job.hasAD == false {
                     // it has no audio description track: the soundtrack instead
                     soundtrack = "1"
@@ -291,6 +299,19 @@ final class PhonePlayer: ObservableObject {
     }
 
     private func controlChanged(_ status: AVPlayer.TimeControlStatus) {
+        // stopped to load for 8 seconds, away from home, on Auto: one step lower from here, for the rest of this show
+        stallTask?.cancel()
+        if status == .waitingToPlayAtSpecifiedRate, away, !together, localFile == nil, let item = startedItem {
+            let gen = generation
+            stallTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                guard let self = self, !Task.isCancelled, gen == self.generation, self.active,
+                      self.player?.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+                      let next = AudioQuality.stepDown("ad:" + item.id) else { return }
+                self.say("The connection is slow - playing the audio at \(next) kbps.")
+                self.start(item, resume: true)              // (from here: her place is kept as it stops)
+            }
+        }
         let was = paused
         paused = status == .paused
         if status == .playing { lastPlaying = Date() }

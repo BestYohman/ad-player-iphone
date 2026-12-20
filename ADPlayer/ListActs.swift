@@ -81,6 +81,28 @@ struct QualitySettingsView: View {
     }
 }
 
+/// Settings: the audio quality away from home on this iPhone (books and a show's audio description).
+struct AudioQualitySettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var q = AudioQuality.current
+    var body: some View {
+        Form {
+            Section {
+                Picker("Audio quality away from home", selection: Binding(get: { q }, set: { v in
+                    q = v; AudioQuality.current = v
+                    model.announce("Audio quality away from home: \(AudioQuality.name(v)). Used from the next book or show.")
+                })) {
+                    ForEach(AudioQuality.all, id: \.0) { x in Text(x.1).tag(x.0) }
+                }
+                .pickerStyle(.inline)
+            } footer: {
+                Text("For audiobooks and listening to a show's audio description. At home it's always the original sound. Auto: the original sound, and one step lower for the rest of that book or show only if it keeps stopping to load. Original: always the original sound. A bitrate: the PC makes the sound at that rate (never more than the original).")
+            }
+        }
+        .navigationTitle("Audio quality")
+    }
+}
+
 /// Settings: what shows and movies start with, and the sound language - kept on the PC, the same in every app.
 struct SoundSettingsView: View {
     @EnvironmentObject var model: AppModel

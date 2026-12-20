@@ -372,6 +372,42 @@ struct StatsPanel: View {
 
 
 /// Video quality, kept on this device: "res-mbps" (res = the picture's height, 2160 = 4K), "auto" or "orig".
+/// Audio quality away from home (kept on this iPhone): "auto", "orig" or a bitrate in kbps - books and a show's audio
+/// description. Sent to the PC as abr; it's used only away from home (at home always the original sound). Auto: the
+/// original, and one step lower for the rest of that book or show when it keeps stopping to load.
+@MainActor enum AudioQuality {
+    static let all: [(String, String)] = [("auto", "Auto"), ("orig", "Original"), ("256", "256 kbps"), ("192", "192 kbps"),
+                                          ("128", "128 kbps"), ("96", "96 kbps"), ("64", "64 kbps")]
+    static let rates = ["256", "192", "128", "96", "64"]
+    static var current: String {
+        get { UserDefaults.standard.string(forKey: "audioQuality") ?? "auto" }
+        set { UserDefaults.standard.set(newValue, forKey: "audioQuality") }
+    }
+    static func name(_ k: String) -> String { all.first { $0.0 == k }?.1 ?? k }
+    /// Auto's step down, and what it's for (a book or a show: back to the original for the next one)
+    private static var step = ""
+    private static var stepFor = ""
+    /// what to ask the PC for this book or show ("" = the original)
+    static func ask(_ forID: String) -> String {
+        switch current {
+        case "orig": return ""
+        case "auto":
+            if stepFor != forID { stepFor = forID; step = "" }
+            return step
+        default: return current
+        }
+    }
+    /// one step lower for this book or show (nil: already at the lowest, or not on Auto)
+    static func stepDown(_ forID: String) -> String? {
+        guard current == "auto" else { return nil }
+        if stepFor != forID { stepFor = forID; step = "" }
+        let next = step.isEmpty ? rates[0] : (rates.firstIndex(of: step).map { $0 + 1 < rates.count ? rates[$0 + 1] : nil } ?? nil)
+        guard let n = next else { return nil }
+        step = n
+        return n
+    }
+}
+
 enum Quality {
     static let all: [(String, String)] = {
         var l = [("auto", "Auto"), ("orig", "Original (the file as it is)")]
