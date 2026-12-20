@@ -285,7 +285,7 @@ final class BookPlayer: ObservableObject {
                                   codec: s.url.hasSuffix(".mp3") ? "mp3" : "aac", url: s.url, tx: "")
                     }
                     self.pieces = true
-                    BookParts.keepOnly(id)
+                    BookParts.keepOnly(id, urls: segs.map { $0.url })
                 } else {
                     self.tracks = b.tracks
                 }
@@ -366,25 +366,8 @@ final class BookPlayer: ObservableObject {
         wantPlay = play
         loadGeneration += 1
         let lg = loadGeneration
-        if pieces && localPiece(i) == nil && !streamPieces.contains(i) {
-            let id = bookID
-            if together { trace?("book: fetching piece \(i) of \(tracks.count) (\(Int(t.duration)) s) onto the phone") }
-            p.pause()                                     // the piece it was on doesn't carry on meanwhile
-            pieceWaitSince = Date()
-            fetchTask?.cancel()
-            fetchTask = Task { [weak self] in
-                guard let self = self, let u = api.media(t.url) else { return }
-                let f = await Downloads.fetch(u, to: BookParts.file(id, i, t.url))
-                guard lg == self.loadGeneration, self.active, self.bookID == id else { return }
-                if self.together { self.trace?(f == nil ? "book: piece \(i) didn't arrive - streaming it" : "book: piece \(i) is on the phone") }
-                if f == nil {
-                    self.streamPieces.insert(i)
-                    if !self.together { self.say("The connection is slow - playing straight from the PC.") }
-                }
-                self.load(i, off, play: self.wantPlay, announce: announce)      // paused meanwhile: stays paused
-            }
-            return
-        }
+        // (a piece that isn't on the phone yet plays straight from the PC at once - it waited for all 10 minutes of it
+        // first, half a minute for a book in Atmos, longer playing together; the next ones are fetched while it plays)
         pieceWaitSince = nil
         let direct = pieces || (!forceTx.contains(i) && BookPlayer.playsDirectly(t))
         base = direct ? 0 : off

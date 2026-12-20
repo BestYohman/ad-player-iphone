@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import AVFoundation
 import MediaPlayer
 
@@ -711,9 +712,12 @@ enum BookParts {
         folder.appendingPathComponent(bookID.replacingOccurrences(of: "/", with: "_"), isDirectory: true)
     }
 
+    /// Named after its address, which says which file of the book it's from and at what quality: an upgraded book, or
+    /// another quality, never plays an old piece (it was "6.m4a" whatever it held).
     static func file(_ bookID: String, _ i: Int, _ url: String) -> URL {
         let ext = String((url.split(separator: "?").first ?? "").split(separator: ".").last ?? "mp3").prefix(4)
-        return dir(bookID).appendingPathComponent("\(i).\(ext)")
+        let h = Insecure.SHA1.hash(data: Data(url.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        return dir(bookID).appendingPathComponent("\(i)-\(h).\(ext)")
     }
 
     static func have(_ bookID: String, _ i: Int, _ url: String) -> URL? {
@@ -722,10 +726,17 @@ enum BookParts {
         return (size?.intValue ?? 0) > 1000 ? f : nil
     }
 
-    static func keepOnly(_ bookID: String) {
+    /// Only the book playing keeps its pieces - and only the ones it has now (not an older file's or quality's).
+    static func keepOnly(_ bookID: String, urls: [String] = []) {
         let keep = dir(bookID).lastPathComponent
         for f in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where f.lastPathComponent != keep {
             try? FileManager.default.removeItem(at: f)
+        }
+        guard !urls.isEmpty else { return }
+        let names = Set(urls.enumerated().map { file(bookID, $0.offset, $0.element).lastPathComponent })
+        for f in (try? FileManager.default.contentsOfDirectory(at: dir(bookID), includingPropertiesForKeys: nil)) ?? [] {
+            let n = f.lastPathComponent
+            if !names.contains(n) && !names.contains(where: { n.hasPrefix($0) }) { try? FileManager.default.removeItem(at: f) }
         }
     }
 }
