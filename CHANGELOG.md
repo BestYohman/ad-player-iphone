@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.36.5 - 2026-12-21
+- Play together: when playing a touch faster or slower doesn't close a small gap (a book's Dolby sound plays at its own speed on an iPhone), the phone stops trying and leaves it - within 0.3 s is close enough. It tries again if the gap grows past that.
+
 ## 1.36.4 - 2026-12-20
 - Audiobooks: one download at a time - the next part is fetched onto the phone only once the part playing has loaded ahead from the PC (on slow Wi-Fi, a book in Atmos downloading two parts at once slowed the phone and everyone's play together).
 

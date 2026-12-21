@@ -55,6 +55,9 @@ final class Together: ObservableObject {
     private var lastSeek = 0.0
     private var localHold = false           // paused here only (someone else controls it): Play catches up
     private var overAt = 0.0, fixAt = 0.0, fixBlock = 0.0   // away from home: the calmer evening out
+    // a nudge that does nothing (Dolby sound on an iPhone plays on at its own speed): close is close enough - left as it
+    // is while it stays within 0.3 s
+    private var tryAt = 0.0, tryGap = 0.0, speedNoUse = false
     private var playCall = 0.0, playFrom = 0.0              // timing a start
     /// Seconds this phone takes from being told to play to really playing (learnt) - it's told that much early.
     private var playLat: Double = UserDefaults.standard.object(forKey: "tgPlayLat") as? Double ?? 0.1
@@ -171,7 +174,7 @@ final class Together: ObservableObject {
         kind = r.kind ?? ""
         iseq = 0
         iseqLoaded = 0
-        localHold = false; overAt = 0; fixAt = 0; fixBlock = 0; playCall = 0
+        localHold = false; overAt = 0; fixAt = 0; fixBlock = 0; playCall = 0; tryAt = 0; tryGap = 0; speedNoUse = false
         msgSeq = r.msgSeq ?? 0
         jseq = r.jseq ?? 0
         waitingAhead = false
@@ -506,7 +509,19 @@ final class Together: ObservableObject {
         // within 0.02 s - behind too (in the same room, on speakers, 0.1 s apart is heard as an echo)
         let ad = abs(diff)
         let now = mono
-        if api?.onHome ?? true { if ad > 0.05 { fixing = true } else if ad < 0.02 { fixing = false } }
+        if api?.onHome ?? true {
+            if speedNoUse && ad > 0.3 { speedNoUse = false; trace(String(format: "%.2f s from the room - tries a touch faster or slower again", ad)) }
+            if !speedNoUse {
+                if ad > 0.05 { if !fixing { fixing = true; tryAt = now; tryGap = ad } } else if ad < 0.02 { fixing = false }
+                // (20 seconds of it and the gap no smaller: the speed isn't taking - close enough, left as it is)
+                if fixing && now - tryAt > 20 {
+                    if ad > tryGap - 0.03 && ad <= 0.3 {
+                        fixing = false; speedNoUse = true
+                        trace(String(format: "a touch faster or slower makes no difference here - %.2f s from the room is close enough, left as it is", ad))
+                    } else { tryAt = now; tryGap = ad }
+                }
+            }
+        }
         // away from home: calmer - nothing done under half a second (for half a second in a row), stopped at 0.15 s,
         // and a nudge that hasn't closed the gap in a minute given up for half a minute
         else if fixing { if ad <= 0.15 || now - fixAt > 60 { if ad > 0.15 { fixBlock = now + 30 }; fixing = false } }
