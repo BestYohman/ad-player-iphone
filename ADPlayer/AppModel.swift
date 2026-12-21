@@ -649,11 +649,12 @@ final class AppModel: ObservableObject {
         if let items = try? await list(kind: "continue") { continueItems = items }
     }
 
-    func list(kind: String, parent: String? = nil, query: String? = nil, view: ListView? = nil) async throws -> [Item] {
+    func list(kind: String, parent: String? = nil, query: String? = nil, view: ListView? = nil, extra: [String: String] = [:]) async throws -> [Item] {
         guard let api = api else { throw APIError.badAddress }
         // (a Cast device the phone found isn't one of the PC's: the lists are this phone's)
         var q: [String: String?] = ["kind": kind, "device": target.hasPrefix("cast:") ? AppModel.phoneID : target, "parent": parent, "q": query]
         if let view = view { for (k, v) in view.query { q[k] = v } }
+        for (k, v) in extra { q[k] = v }
         let r = try await api.get("api/play/list", q, as: ItemsResponse.self)
         return r.items
     }

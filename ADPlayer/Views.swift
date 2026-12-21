@@ -703,13 +703,16 @@ struct ItemListView: View {
     @State private var showSort = false
     /// The row VoiceOver starts on (the episode that was playing).
     let focus: String?
+    /// The list's q (a show's new episodes: from when they're counted).
+    let query: String?
 
-    init(kind: String, parent: String?, title: String, empty: String = "Nothing here.", focus: String? = nil) {
+    init(kind: String, parent: String?, title: String, empty: String = "Nothing here.", focus: String? = nil, query: String? = nil) {
         self.kind = kind
         self.parent = parent
         self.title = title
         self.empty = empty
         self.focus = focus
+        self.query = query
         // the saved sort and filters are there before the first load (so it loads once, and says nothing)
         _view = State(initialValue: ListView.applies(kind) ? ListView.load(kind) : ListView())
     }
@@ -759,7 +762,7 @@ struct ItemListView: View {
     private func load(announce: Bool = false) async {
         loading = true
         do {
-            items = try await model.list(kind: kind, parent: parent, view: sortable ? view : nil)
+            items = try await model.list(kind: kind, parent: parent, query: query, view: sortable ? view : nil)
             problem = nil
             loadedAt = Date()
             if announce {
@@ -877,6 +880,26 @@ extension View {
     func homeBar() -> some View { modifier(HomeBar()) }
 }
 
+/// Search's filters (kept for next time, but "only with audio description" - on each time the app opens).
+struct SearchFilters: Equatable {
+    var ad = true
+    var type = UserDefaults.standard.string(forKey: "srch_type") ?? ""
+    var state = UserDefaults.standard.string(forKey: "srch_state") ?? ""
+    var genre = UserDefaults.standard.string(forKey: "srch_genre") ?? ""
+    @MainActor static var now = SearchFilters()
+    var query: [String: String] {
+        var q: [String: String] = [:]
+        if ad { q["ad"] = "1" }
+        if !state.isEmpty { q["state"] = state }
+        if !genre.isEmpty { q["genre"] = genre }
+        return q
+    }
+    @MainActor func save() {
+        SearchFilters.now = self
+        for (k, v) in [("srch_type", type), ("srch_state", state), ("srch_genre", genre)] { UserDefaults.standard.set(v, forKey: k) }
+    }
+}
+
 struct SearchView: View {
     @EnvironmentObject var model: AppModel
     var kind = "search"
@@ -885,6 +908,8 @@ struct SearchView: View {
     @State private var items: [Item] = []
     @State private var note = "Type a show, movie or episode - for example friends 4 2 - then press Search."
     @FocusState private var focused: Bool
+    @State private var f = SearchFilters.now
+    @State private var genres: [String] = []
 
     var body: some View {
         List {
@@ -900,6 +925,23 @@ struct SearchView: View {
             } footer: {
                 Text(note)
             }
+            // (filters: only with audio description - on each time the app opens - what to look for, not watched, genre)
+            Section {
+                Toggle("Only with audio description", isOn: $f.ad)
+                if kind == "search" {
+                    Picker("Look for", selection: $f.type) {
+                        Text("Shows, movies and episodes").tag(""); Text("Shows").tag("shows"); Text("Movies").tag("movies"); Text("Episodes").tag("episodes")
+                    }
+                }
+                Picker("Watched", selection: $f.state) { Text("Any").tag(""); Text("Not watched").tag("unplayed") }
+                Picker("Genre", selection: $f.genre) {
+                    Text("Any").tag("")
+                    ForEach(Array(Set(genres + (f.genre.isEmpty ? [] : [f.genre]))).sorted(), id: \.self) { Text($0).tag($0) }
+                }
+            } header: {
+                Heading("Filters")
+            }
+            .onChange(of: f) { _ in f.save(); if !items.isEmpty { run() } }
             if !items.isEmpty {
                 Section {
                     ForEach(items) { item in
@@ -913,6 +955,7 @@ struct SearchView: View {
         .navigationTitle("Search")
         .homeBar()
         .onAppear { if !initial.isEmpty && text.isEmpty { text = initial; run() } else if initial.isEmpty { focused = true } }
+        .task { if genres.isEmpty, let c = await model.filterChoices(kind: "search") { genres = c.genres } }
     }
 
     private func run() {
@@ -922,7 +965,7 @@ struct SearchView: View {
         note = "Searching…"
         Task {
             do {
-                items = try await model.list(kind: kind, query: q)
+                items = try await model.list(kind: kind + (kind == "search" && !f.type.isEmpty ? "_" + f.type : ""), query: q, extra: f.query)
                 note = items.isEmpty ? "Nothing found for \(q)." : "\(items.count) found."
             } catch {
                 items = []

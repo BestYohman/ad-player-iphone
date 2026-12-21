@@ -677,21 +677,30 @@ struct Item: Decodable, Identifiable, Hashable {
     var count: Int? = nil
     var text: String? = nil
     var date: String? = nil
+    /// How much of a show or season has description (nil: all of it, or not known; 0: none of a season).
+    var adPct: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, type, label, length, played, resume, favorite, requested, count, text, date
         case resumeTicks = "resume_ticks"
         case hasAD = "has_ad"
+        case adPct = "ad_pct"
+    }
+
+    /// "5 percent described" for a show or season only partly described; "without description" when none of it is.
+    var adPart: String {
+        if let p = adPct, p > 0 { return "\(p) percent described" }
+        return hasAD == false || adPct == 0 ? "without description" : ""
     }
 
     /// What VoiceOver reads for the row, e.g. "Friends, season 4 episode 2: The One with the Cat, 22 minutes, resumes at 5 minutes"
     var spoken: String {
         if type == "Series" {
-            return [label, (count ?? 0) > 0 ? "\(count!) seasons" : "", hasAD == false ? "without description" : ""]
+            return [label, (count ?? 0) > 0 ? "\(count!) seasons" : "", adPart]
                 .filter { !$0.isEmpty }.joined(separator: ", ")
         }
         if type == "Season" {
-            return [label, (count ?? 0) > 0 ? "\(count!) episodes" : "", played == true ? "watched" : ""]
+            return [label, (count ?? 0) > 0 ? "\(count!) episodes" : "", adPart, played == true ? "watched" : ""]
                 .filter { !$0.isEmpty }.joined(separator: ", ")
         }
         var parts = [label]

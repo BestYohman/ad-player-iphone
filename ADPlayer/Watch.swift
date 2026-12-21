@@ -139,10 +139,19 @@ struct MiniBar: View {
 }
 
 // MARK: - Home
+/// Where a card goes: a show's new episodes - just those; anything else - its page.
+@ViewBuilder func cardPage(_ c: Card) -> some View {
+    if c.isNewEps {
+        ItemListView(kind: "new_eps", parent: c.id, title: "\(c.label), new with description", query: String(Int(c.since ?? 0)))
+    } else {
+        DetailPage(id: c.id, title: c.label)
+    }
+}
+
 
 private let ROWS: [(String, String, Bool, [String: String])] = [
     ("continue", "Continue watching", true, [:]),
-    ("recent", "New with audio description", true, [:]),
+    ("recent", "New with audio description", true, ["group": "1"]),
     ("shows", "New TV shows", false, ["ad": "all", "sort": "added", "desc": "1"]),
     ("movies", "New movies", false, ["ad": "all", "sort": "added", "desc": "1"]),
 ]
@@ -170,7 +179,7 @@ struct WatchHome: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(alignment: .top, spacing: 12) {
                                     ForEach(list) { c in
-                                        NavigationLink { DetailPage(id: c.id, title: c.label) } label: {
+                                        NavigationLink { cardPage(c) } label: {
                                             PosterCard(card: c, wide: r.2 || look.low, look: look)
                                         }
                                         .buttonStyle(.plain)
@@ -227,7 +236,8 @@ struct Hero: View {
                 Text(head).font(.caption.bold()).foregroundStyle(look.accent)
                 Text(nz(card.seriesName) ?? nz(card.name) ?? card.label).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 if let r = card.resume, !r.isEmpty { Text("Resumes at \(r)").foregroundStyle(look.sub) }
-                NavigationLink { DetailPage(id: card.id, title: card.label) } label: {
+                if card.isNewEps { Text(card.newEps).foregroundStyle(look.sub) }
+                NavigationLink { cardPage(card) } label: {
                     Text("More info").bold().frame(maxWidth: .infinity, minHeight: look.low ? 64 : 48)
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(look.line, lineWidth: look.lineWidth))
                 }
@@ -269,9 +279,11 @@ struct PosterCard: View {
                 }
             }
             Text(card.label).font(.subheadline.weight(.semibold)).lineLimit(look.low ? 4 : 2).frame(width: w, alignment: .leading)
+            if card.isNewEps { Text(card.newEps).font(.footnote).foregroundStyle(look.sub).lineLimit(look.low ? 3 : 1).frame(width: w, alignment: .leading) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(card.label + (card.hasAD == true ? ", audio description" : "") + ((card.resume ?? "").isEmpty ? "" : ", resumes at \(card.resume!)"))
+        .accessibilityLabel(card.isNewEps ? "\(card.label), \(card.newEps)" :
+            card.label + (card.hasAD == true ? ", audio description" : "") + ((card.resume ?? "").isEmpty ? "" : ", resumes at \(card.resume!)"))
         .accessibilityAddTraits(.isButton)
     }
 }

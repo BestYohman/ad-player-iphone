@@ -57,13 +57,20 @@ struct Card: Decodable, Identifiable, Hashable {
     let resume: String?
     let seriesName: String?
     let length: String?
+    /// "New with audio description": a show's new episodes as one - how many, and from when they're counted.
+    var count: Int? = nil
+    var since: Double? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, type, label, name, poster, thumb, backdrop, pct, resume, length
+        case id, type, label, name, poster, thumb, backdrop, pct, resume, length, count, since
         case hasAD = "has_ad"
         case seriesName = "series_name"
     }
+
+    var isNewEps: Bool { type == "NewEpisodes" }
+    var newEps: String { let n = count ?? 0; return "\(n) new episode" + (n == 1 ? "" : "s") + " with description" }
 }
+
 
 struct CardsResponse: Decodable { let items: [Card] }
 
