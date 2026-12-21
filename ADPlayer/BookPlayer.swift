@@ -493,6 +493,15 @@ final class BookPlayer: ObservableObject {
             for (j, path) in wanted {
                 guard let self = self, gen == self.generation, !Task.isCancelled, let api = self.api(), let u = api.media(path) else { return }
                 if BookParts.have(id, j, path) != nil { continue }
+                // (one download at a time: not while the part playing is still loading ahead from the PC - with a book in
+                // Atmos on a slow Wi-Fi, the two at once slowed this phone and everyone's play together; a minute and a
+                // half at most, then it goes ahead anyway)
+                var waited = 0
+                while waited < 90, self.streamLoading() {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    waited += 2
+                    guard gen == self.generation, !Task.isCancelled else { return }
+                }
                 let t0 = Date()
                 self.trace?("book: fetching part \(j) onto the phone")
                 guard let f = await Downloads.fetch(u, to: BookParts.file(id, j, path)) else { self.trace?("book: part \(j) didn't arrive"); return }
@@ -500,6 +509,16 @@ final class BookPlayer: ObservableObject {
                 self.trace?(String(format: "book: part %d on the phone - %.1f MB in %.0f s", j, mb, Date().timeIntervalSince(t0)))
             }
         }
+    }
+
+    /// The part playing comes from the PC and is still loading ahead (it loads up to 5 minutes ahead, then stops).
+    private func streamLoading() -> Bool {
+        guard part < tracks.count, localPiece(part) == nil, let item = player?.currentItem, item.status == .readyToPlay else { return false }
+        if item.isPlaybackBufferFull { return false }
+        let now = item.currentTime().seconds
+        let loaded = item.loadedTimeRanges.map { $0.timeRangeValue }.filter { $0.start.seconds <= now + 1 }.map { ($0.start + $0.duration).seconds }.max() ?? now
+        let goal = min(tracks[part].duration, now + max(30, item.preferredForwardBufferDuration - 10))
+        return loaded < goal - 1
     }
 
     private func partEnded(_ lg: Int) {

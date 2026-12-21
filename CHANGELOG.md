@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.36.4 - 2026-12-20
+- Audiobooks: one download at a time - the next part is fetched onto the phone only once the part playing has loaded ahead from the PC (on slow Wi-Fi, a book in Atmos downloading two parts at once slowed the phone and everyone's play together).
+
 ## 1.36.3 - 2026-12-20
 - Audiobooks in Dolby (Atmos editions) play their own sound, as the TV does: they start at once and keep the surround and Atmos, instead of waiting most of a minute while the PC converted each part. If a part won't play that way, the app says so and switches by itself to the PC's converted copy.
 
