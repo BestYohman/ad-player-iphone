@@ -1248,17 +1248,20 @@ struct NowPlayingView: View {
                 .disabled(book.preparing)
             Button("Forward 30 seconds") { book.skip(30) }
                 .disabled(book.preparing)
+            // (Stop just before the chapter buttons; the bookmarks right after them)
+            Button("Stop") { book.stop() }
             if !book.chapters.isEmpty {
                 Button("Previous chapter") { book.previousChapter() }
                     .disabled(book.preparing)
                 Button("Next chapter") { book.nextChapter() }
                     .disabled(book.preparing)
-                NavigationLink("Chapters") { ChapterList(bookID: book.bookID, bookTitle: book.title) }
             }
             Button("Add a bookmark here") { model.addBookmark(bookID: book.bookID, at: book.currentTime()) }
                 .disabled(book.preparing)
             NavigationLink("Bookmarks") { BookmarkList(bookID: book.bookID, bookTitle: book.title) }
-            Button("Stop") { book.stop() }
+            if !book.chapters.isEmpty {
+                NavigationLink("Chapters") { ChapterList(bookID: book.bookID, bookTitle: book.title) }
+            }
         }
         Section {
             Picker("Speed", selection: Binding(get: { book.speed }, set: { book.setSpeed($0) })) {
@@ -1282,20 +1285,20 @@ struct NowPlayingView: View {
             Button(tv.paused ? "Play" : "Pause") { model.tvPlayPause() }
             Button("Back 30 seconds") { model.tv("back30") }
             Button("Forward 30 seconds") { model.tv("fwd30") }
+            Button("Stop") { model.tv("stop") }
             if s?.hasPrev == true {
                 Button("Previous chapter") { model.tv("prev") }
             }
             if s?.hasNext == true {
                 Button("Next chapter") { model.tv("next") }
             }
-            if let id = s?.bookID, s?.hasPrev == true {
-                NavigationLink("Chapters") { ChapterList(bookID: id, bookTitle: s?.title ?? "") }
-            }
             if let id = s?.bookID {
                 Button("Add a bookmark here") { model.addBookmark(bookID: id, at: (s?.posTicks ?? 0) / 10_000_000) }
                 NavigationLink("Bookmarks") { BookmarkList(bookID: id, bookTitle: s?.title ?? "") }
             }
-            Button("Stop") { model.tv("stop") }
+            if let id = s?.bookID, s?.hasPrev == true {
+                NavigationLink("Chapters") { ChapterList(bookID: id, bookTitle: s?.title ?? "") }
+            }
         }
         if !model.isCast {
             Section {
@@ -1340,12 +1343,12 @@ struct AirPlayControls: View {
                 Button(book.paused ? "Play" : "Pause") { book.togglePause() }.disabled(book.preparing)
                 Button("Back 30 seconds") { book.skip(-30) }.disabled(book.preparing)
                 Button("Forward 30 seconds") { book.skip(30) }.disabled(book.preparing)
+                Button("Stop") { book.stop() }
                 if !book.chapters.isEmpty {
                     Button("Previous chapter") { book.previousChapter() }.disabled(book.preparing)
                     Button("Next chapter") { book.nextChapter() }.disabled(book.preparing)
                     NavigationLink("Chapters") { ChapterList(bookID: book.bookID, bookTitle: book.title) }
                 }
-                Button("Stop") { book.stop() }
             }
         } else if video.active {
             Section {
@@ -1393,25 +1396,28 @@ struct TogetherControls: View {
             Button(together.paused ? "Play" : "Pause") { together.command("playpause") }
             Button("Back 30 seconds") { together.command("back30") }
             Button("Forward 30 seconds") { together.command("fwd30") }
-            if together.isBook && !book.chapters.isEmpty {
-                Button("Previous chapter") { together.command("prev") }
-                Button("Next chapter") { together.command("next") }
-                NavigationLink("Chapters") { ChapterList(bookID: book.bookID, bookTitle: book.title) }
-            }
-            if together.isBook && book.ready {
-                Button("Add a bookmark here") { model.addBookmark(bookID: book.bookID, at: book.currentTime()) }
-                NavigationLink("Bookmarks") { BookmarkList(bookID: book.bookID, bookTitle: book.title) }
-            }
-            if together.hasNextEpisode {
-                Button("Next episode") { together.command("next") }
-            }
-            // Stop: whoever controls it is asked - just them, or everyone; anyone else stops just themselves
+            // Stop: whoever controls it is asked - just them, or everyone; anyone else stops just themselves (a book:
+            // just before the chapter buttons, the bookmarks right after them)
             Button("Stop") { if together.canControl { askStop = true } else { together.leave(quiet: false) } }
                 .confirmationDialog("Stop for just you, or for everyone?", isPresented: $askStop, titleVisibility: .visible) {
                     Button("Just me - the others carry on") { together.leave(quiet: false) }
                     Button("Everyone", role: .destructive) { together.stopAll() }
                     Button("Cancel", role: .cancel) {}
                 }
+            if together.isBook && !book.chapters.isEmpty {
+                Button("Previous chapter") { together.command("prev") }
+                Button("Next chapter") { together.command("next") }
+            }
+            if together.isBook && book.ready {
+                Button("Add a bookmark here") { model.addBookmark(bookID: book.bookID, at: book.currentTime()) }
+                NavigationLink("Bookmarks") { BookmarkList(bookID: book.bookID, bookTitle: book.title) }
+            }
+            if together.isBook && !book.chapters.isEmpty {
+                NavigationLink("Chapters") { ChapterList(bookID: book.bookID, bookTitle: book.title) }
+            }
+            if together.hasNextEpisode {
+                Button("Next episode") { together.command("next") }
+            }
         }
         Section {
             // who's in it, and what each phone is doing

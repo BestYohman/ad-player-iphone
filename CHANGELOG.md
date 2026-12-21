@@ -6,6 +6,7 @@ Install with Sideloadly.
 ## 1.37.0 - 2026-12-21
 - Shows and seasons only partly described say how much - "5 percent described" - when VoiceOver reads them in the lists; a season with none says "without description".
 - Search (shows and movies) has filters: only with audio description (on each time the app opens), what to look for (shows, movies or episodes), not watched, and genre.
+- A book playing: Stop comes just before Previous chapter, and Add a bookmark here and Bookmarks right after the chapter buttons (Chapters after them).
 - New with audio description: a show's new episodes are one card - the show and how many new episodes have description (the last 2 weeks); choosing it lists just those episodes. Movies stay one by one.
 
 ## 1.36.5 - 2026-12-21
