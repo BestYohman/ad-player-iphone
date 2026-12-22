@@ -93,13 +93,16 @@ def route(path, q):
         return {"id": "dl1", "state": "ready", "progress": 100, "url": "/media/test.mp4", "bytes": 826788, "runtime_ticks": 78000000000}
     if path in ("/api/play/download/done", "/api/play/download/cancel"): return {"message": "OK"}
     if path == "/api/play/login": return {"token": "tok", "message": "Signed in as Yoh."}
-    if path == "/api/play/me": return dict({"signed_in": True, "name": "Yoh", "role": "watch", "server_id": "mock", "home_urls": []}, **SIGHT)
+    if path == "/api/play/me": return dict({"signed_in": True, "name": "Yoh", "role": "watch", "server_id": "mock", "home_urls": [], "can_delete": {"video": True, "books": True}}, **SIGHT)
     if path == "/api/play/sight":
         for k, v in q.items():
             if k == "sight": SIGHT["sight"] = v; SIGHT["sight_chosen"] = True
             elif k in ("size", "screen"): SIGHT["sight_opts"][k] = v
             else: SIGHT["sight_opts"][k] = v == "1"
         return dict(SIGHT)
+    if path == "/api/play/partners":
+        return {"partners": [{"id": "x1", "kind": q.get("kind", ""), "key": q.get("key", ""), "title": "", "partner": "Ann",
+                              "on": q.get("kind") == "movie", "asked_me": q.get("kind") != "movie"}]}
     if path == "/api/play/devices": return {"devices": [], "other": []}
     if path == "/mock/invite": MOCK["invite"] = True; return {"ok": True}
     if path == "/api/play/together/list":

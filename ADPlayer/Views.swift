@@ -7,9 +7,18 @@ struct RootView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.scenePhase) private var phase
 
+    #if DEBUG
+    /// The test pictures (GitHub's simulator only): opens straight on a title's page.
+    private let shot = ProcessInfo.processInfo.environment["SHOT_ITEM"]
+    #else
+    private let shot: String? = nil
+    #endif
+
     var body: some View {
         Group {
-            if model.api == nil {
+            if let s = shot, model.api != nil {
+                NavigationStack { DetailPage(id: s, title: "") }
+            } else if model.api == nil {
                 SetupView(first: true)
             } else if model.needSignIn {
                 SignInView()

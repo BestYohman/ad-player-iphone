@@ -1,0 +1,48 @@
+# Pictures of the iPhone app's title pages, on a simulator against a stand-in PC (kept in the "iphone-screens" branch).
+name: iPhone screenshots
+on:
+  push:
+    branches: [shots]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install XcodeGen 2.44.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ADPlayer.xcodeproj -target ADPlayer -configuration Debug -sdk iphonesimulator -arch arm64 \
+            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Take the pictures
+        run: |
+          mkdir -p shots
+          nohup python3 .github/screens/mock.py > shots/mock.log 2>&1 &
+          sleep 2
+          U=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for r,v in sorted(d.items(), reverse=True) if "iOS" in r for x in v if x["name"].startswith("iPhone")][0])')
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          xcrun simctl install "$U" build/Debug-iphonesimulator/ADPlayer.app
+          for S in full low; do
+            curl -fsS -X POST -d "sight=$S" http://127.0.0.1:8080/api/play/sight
+            for I in m_magic s_chase e1 m_west; do
+              SIMCTL_CHILD_SHOT_ITEM=$I xcrun simctl launch --terminate-running-process "$U" com.home.adplayer -server http://127.0.0.1:8080
+              sleep 12; xcrun simctl io "$U" screenshot "shots/${S}_$I.png"
+            done
+          done
+      - name: Keep them
+        if: always()
+        run: |
+          mkdir -p shots; grep -E "error:" build.log > shots/errors.txt || true
+          cd shots; git init -q; git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPhone screenshots ${{ github.run_number }}"
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/iphone-screens
