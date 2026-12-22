@@ -131,6 +131,7 @@ final class AppModel: ObservableObject {
     let book: BookPlayer
     let together: Together
     let video = VideoModel()
+    let intro = Intro()
     /// Low and full vision: the video plays on this phone (off: just the audio, as before).
     @Published var preferVideo: Bool = UserDefaults.standard.object(forKey: "preferVideo") as? Bool ?? true {
         didSet { UserDefaults.standard.set(preferVideo, forKey: "preferVideo") }
@@ -262,6 +263,7 @@ final class AppModel: ObservableObject {
         Offline.shared.say = { [weak self] text in self?.say(text) }
         together.model = self
         together.startHere()
+        intro.begin(self)
         API.signInNeeded = { [weak self] in self?.needSignIn = true }
         monitor.pathUpdateHandler = { [weak self] path in
             let wifi = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)

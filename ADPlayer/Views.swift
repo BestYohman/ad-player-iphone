@@ -133,6 +133,7 @@ struct SetupView: View {
                         NavigationLink("Sound") { SoundSettingsView() }
                         NavigationLink("Video quality") { QualitySettingsView() }
                         NavigationLink("Audio quality away from home") { AudioQualitySettingsView() }
+                        IntroToggle()
                         NavigationLink("Who can control playing together") { TgAllowView() }
                     } footer: {
                         Text("Titles in lists: what a book, show or movie in a list has when swiping up or down, and whether choosing it starts it or opens its About page. Sound: whether shows and movies start with audio description, and in which language.")
@@ -1204,6 +1205,7 @@ struct NowPlayingView: View {
     }
 
     @ViewBuilder private var phoneControls: some View {
+        IntroRow(intro: model.intro)
         Section {
             Button(phone.paused ? "Play" : "Pause") { phone.togglePause() }
                 .disabled(phone.preparing)
@@ -1351,6 +1353,7 @@ struct AirPlayControls: View {
                 }
             }
         } else if video.active {
+            IntroRow(intro: model.intro)
             Section {
                 Button(video.paused ? "Play" : "Pause") { video.playPause() }
                 Button("Back 30 seconds") { video.skip(-30); model.say("Back 30 seconds.") }
@@ -1392,6 +1395,7 @@ struct TogetherControls: View {
                    move: { by in together.command(by < 0 ? "back30" : "fwd30") })
             .onReceive(PlayHeader.everySecond) { clock = $0 }
         // then the buttons
+        IntroRow(intro: model.intro)
         Section {
             Button(together.paused ? "Play" : "Pause") { together.command("playpause") }
             Button("Back 30 seconds") { together.command("back30") }

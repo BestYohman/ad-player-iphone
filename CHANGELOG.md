@@ -3,6 +3,11 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.38.0 - 2026-12-21
+- Cast: a show's, movie's or episode's page lists the cast; choosing someone shows everything they're in - movies and shows, newest first, then the single episodes they were a guest in. With no vision it's at the end of About it.
+- Skip intro: a button while a show's opening theme plays, for episodes whose opening Emby has found. Playing together it skips for everyone, and only whoever can control it has the button. With no vision it's the first button, and said once.
+- Settings: Skip openings by themselves (off unless turned on; not while playing together).
+
 ## 1.37.0 - 2026-12-21
 - Shows and seasons only partly described say how much - "5 percent described" - when VoiceOver reads them in the lists; a season with none says "without description".
 - Search (shows and movies) has filters: only with audio description (on each time the app opens), what to look for (shows, movies or episodes), not watched, and genre.

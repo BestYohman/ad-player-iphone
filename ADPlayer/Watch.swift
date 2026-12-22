@@ -416,6 +416,7 @@ struct DetailPage: View {
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(look.low ? look.line : .clear, lineWidth: look.lineWidth))
                         }
                     }
+                    if !cast.isEmpty { castRow(look) }
                 }
                 .padding(.horizontal)
             }
@@ -425,6 +426,43 @@ struct DetailPage: View {
         .navigationTitle("")          // the names are on the page itself (not again at the top)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+    }
+
+    /// The cast (those the PC can list titles for).
+    private var cast: [CastPerson] { CastPerson.list(info) }
+
+    /// The cast, along a row: choosing someone shows everything they're in.
+    @ViewBuilder private func castRow(_ look: Look) -> some View {
+        Text("Cast").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 14) {
+                ForEach(cast) { p in
+                    NavigationLink {
+                        ItemListView(kind: "person", parent: p.id, title: "With \(p.name)")
+                    } label: {
+                        VStack(spacing: 4) {
+                            ZStack {
+                                Circle().fill(look.card)
+                                Image(systemName: "person.fill").font(.title).foregroundStyle(look.sub)
+                                if !p.image.isEmpty, model.opts.posters != false || !look.low {
+                                    AsyncImage(url: model.api?.media(p.image)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                                }
+                            }
+                            .frame(width: look.low ? 110 : 84, height: look.low ? 110 : 84).clipShape(Circle())
+                            Text(p.name).font(.subheadline.bold()).lineLimit(2)
+                            if !p.role.isEmpty { Text(p.role).font(.footnote).foregroundStyle(look.sub).lineLimit(2) }
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(width: look.low ? 130 : 100)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(p.spoken)
+                    .accessibilityHint("Shows everything they're in.")
+                    .accessibilityAddTraits(.isButton)
+                }
+            }
+        }
     }
 
     /// Which show or film play together partners are for here: ("series" | "movie", its id, its name).
@@ -555,6 +593,7 @@ struct YouPage: View {
                 NavigationLink("Sound") { SoundSettingsView() }
                 NavigationLink("Video quality") { QualitySettingsView() }
                 NavigationLink("Audio quality away from home") { AudioQualitySettingsView() }
+                IntroToggle()
                 NavigationLink("Who can control playing together") { TgAllowView() }
             } header: { Heading("Audio description and video") } footer: {
                 Text((model.startAd ? "Start with audio description" : "Start with the usual sound track") + (model.soundLang.isEmpty ? "" : ", in \(model.soundLangName)") + ".")
@@ -631,6 +670,10 @@ struct VideoScreen: View {
             ZStack(alignment: .topLeading) {
                 VideoPlayer(player: video.player).ignoresSafeArea(edges: .bottom)
                 if video.stats { StatsPanel(video: video).padding(8) }
+                // (above the video's own buttons, so both can be pressed)
+                IntroButton(intro: model.intro, big: model.sight == "low")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 24).padding(.bottom, 110)
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -640,5 +683,54 @@ struct VideoScreen: View {
         }
         .accessibilityAction(.escape) { video.shown = false }
         .accessibilityAction(.magicTap) { video.playPause() }
+    }
+}
+
+/// Someone in the cast.
+struct CastPerson: Identifiable {
+    let id: String, name: String, role: String, image: String
+    var spoken: String { name + (role.isEmpty ? "" : " as \(role)") }
+
+    static func list(_ info: [String: Any]) -> [CastPerson] {
+        var seen = Set<String>()
+        return ((info["people"] as? [[String: Any]]) ?? []).compactMap { p in
+            let id = (p["id"] as? String) ?? (p["id"] as? NSNumber)?.stringValue ?? ""
+            guard let name = p["name"] as? String, !name.isEmpty, !id.isEmpty, seen.insert(id).inserted else { return nil }
+            let r = (p["role"] as? String) ?? ""
+            return CastPerson(id: id, name: name, role: r == "Actor" || r == "GuestStar" ? "" : r, image: (p["image"] as? String) ?? "")
+        }
+    }
+}
+
+/// "Skip intro", over the video while the opening theme plays.
+struct IntroButton: View {
+    @ObservedObject var intro: Intro
+    var big = false
+    var body: some View {
+        if intro.on {
+            Button { intro.skip() } label: {
+                Text("Skip intro").font(big ? .title2.bold() : .headline).foregroundStyle(.black)
+                    .padding(.horizontal, 26).frame(minHeight: big ? 72 : 50)
+                    .background(Capsule().fill(.white))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// "Skip intro" as the first button of Now playing's lists while the opening theme plays.
+struct IntroRow: View {
+    @ObservedObject var intro: Intro
+    var body: some View {
+        if intro.on { Section { Button("Skip intro") { intro.skip() } } }
+    }
+}
+
+/// Settings: skip openings by themselves (this iPhone only).
+struct IntroToggle: View {
+    @State private var on = Intro.auto
+    var body: some View {
+        Toggle("Skip openings by themselves", isOn: Binding(get: { on }, set: { on = $0; Intro.auto = $0 }))
+            .accessibilityHint("A show's opening theme is skipped without pressing Skip intro. Not while playing together.")
     }
 }

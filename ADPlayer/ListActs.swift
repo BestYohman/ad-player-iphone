@@ -210,6 +210,13 @@ struct VideoAboutView: View {
             }
             if let it = item {
                 Section { buttons(it) }
+                // choosing someone lists everything they're in
+                let cast = Array(CastPerson.list(info).prefix(12))
+                if !cast.isEmpty {
+                    Section {
+                        ForEach(cast) { p in NavigationLink(p.spoken) { ItemListView(kind: "person", parent: p.id, title: "With \(p.name)") } }
+                    } header: { Heading("Cast") }
+                }
             }
         }
         .navigationTitle(title)
