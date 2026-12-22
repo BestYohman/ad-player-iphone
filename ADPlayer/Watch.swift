@@ -338,6 +338,13 @@ struct DetailPage: View {
     @State private var seasons: [Item] = []
     @State private var season: String = ""
     @State private var episodes: [Item] = []
+    @ObservedObject private var offline = Offline.shared
+    @State private var partners: [Partner] = []
+    @State private var favNow: Bool?
+    @State private var playedNow: Bool?
+    @State private var askedNow: Bool?
+    @State private var askDownload = false
+    @State private var delGo = false
 
     var body: some View {
         let look = Look.of(model)
@@ -367,25 +374,7 @@ struct DetailPage: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                     if !metaLine.isEmpty { Text(metaLine).foregroundStyle(look.sub) }
-                    if let it = item, it.type != "Series" {
-                        BigButton(it.canResume ? "Resume" : "Play", main: true, look: look) { playItem(it, resume: it.canResume) }
-                        BigButton("Play together", look: look) { model.play(it, resume: it.canResume, together: true) }
-                        if it.canResume { BigButton("Start over", look: look) { playItem(it, resume: false) } }
-                    }
-                    // play together partners: the show's (an episode's is its show's) or the film's
-                    if let pk = partnerKey {
-                        NavigationLink {
-                            PartnerView(kind: pk.0, key: pk.1, title: pk.2)
-                        } label: {
-                            Text("Play together partner").bold().frame(maxWidth: .infinity, minHeight: look.low ? 64 : 48)
-                                .background(RoundedRectangle(cornerRadius: 14).fill(look.card))
-                                .foregroundStyle(look.fg)
-                        }
-                    }
-                    // an opened show, movie or episode: Delete (this one, its season or the whole show)
-                    if let it = item, ["Movie", "Episode", "Series", "Season"].contains(it.type ?? "") {
-                        DeleteButton(kind: "video", id: it.id, look: look)
-                    }
+                    if let it = item { if look.low { lowButtons(it, look) } else { buttons(it, look) } }
                     if let o = info["overview"] as? String, !o.isEmpty { Text(o) }
                     if !seasons.isEmpty {
                         Text("Seasons").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -425,7 +414,103 @@ struct DetailPage: View {
         .foregroundStyle(look.fg)
         .navigationTitle("")          // the names are on the page itself (not again at the top)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task { await load(); await loadPartners() }       // (again when coming back from the partners' page)
+    }
+
+    // MARK: the buttons
+
+    private var isPlayed: Bool { playedNow ?? (item?.played ?? false) }
+    private var isFav: Bool { favNow ?? (item?.favorite ?? false) }
+    private var isAsked: Bool { askedNow ?? (item?.requested ?? false) }
+
+    private func toggleFav(_ it: Item) { let on = !isFav; Task { if let m = await model.setFavorite(it, on: on) { favNow = on; model.say(m) } } }
+    private func togglePlayed(_ it: Item) { let on = !isPlayed; Task { if let m = await model.setPlayed(it, on: on) { playedNow = on; model.say(m) } } }
+    private func ask(_ it: Item) { Task { if let m = await model.requestAD(it) { askedNow = true; model.say(m) } } }
+    /// Once it's on its way: says how it's going. Otherwise asks first (this app keeps the sound only).
+    private func download(_ it: Item) {
+        if let s = offline.find(it.id, "audio"), s.state != "failed" { model.say("\(it.label): \(s.stateText).") } else { askDownload = true }
+    }
+
+    /// Full vision: Play and Play together side by side, the same height; then the rest as a picture and one word each.
+    @ViewBuilder private func buttons(_ it: Item, _ look: Look) -> some View {
+        let vid = it.type != "Series"
+        if vid {
+            HStack(spacing: 10) {
+                BigButton(it.canResume ? "Resume" : "Play", main: true, look: look) { playItem(it, resume: it.canResume) }
+                BigButton("Play together", look: look) { model.play(it, resume: it.canResume, together: true) }
+            }
+            if it.canResume { BigButton("Start over", look: look) { playItem(it, resume: false) } }
+        }
+        if it.hasAD == false { BigButton(isAsked ? "Asked for audio description" : "Ask for audio description", look: look) { ask(it) } }
+        HStack(alignment: .top, spacing: 0) {
+            if it.type == "Movie" || it.type == "Series" {
+                Button { toggleFav(it) } label: { ActIcon(symbol: isFav ? "heart.fill" : "heart", word: "Favorite", on: isFav, look: look) }
+                    .accessibilityLabel(isFav ? "Remove \(it.label) from favorites" : "Add \(it.label) to favorites")
+            }
+            if vid {
+                let s = offline.find(it.id, "audio")
+                let going = s != nil && s?.state != "failed"
+                let word = s?.state == "done" ? "Downloaded" : going ? "Downloading" : "Download"
+                Button { download(it) } label: { ActIcon(symbol: s?.state == "done" ? "arrow.down.circle.fill" : "arrow.down.to.line", word: word, on: going, look: look) }
+                    .accessibilityLabel(going ? "\(it.label): \(s!.stateText)" : "Download the sound of \(it.label)")
+                    .confirmationDialog("Download \(it.label)?", isPresented: $askDownload, titleVisibility: .visible) {
+                        Button("Download the sound") { offline.download(it) }
+                        Button("Cancel", role: .cancel) { }
+                    } message: { Text("This keeps the sound on this iPhone, to play with no connection. It doesn't keep the picture.") }
+                Button { togglePlayed(it) } label: { ActIcon(symbol: isPlayed ? "checkmark.circle.fill" : "checkmark.circle", word: "Watched", on: isPlayed, look: look) }
+                    .accessibilityLabel(isPlayed ? "Mark as not watched" : "Mark as watched")
+            }
+            if let pk = partnerKey {
+                NavigationLink { PartnerView(kind: pk.0, key: pk.1, title: pk.2) } label: {
+                    ActIcon(symbol: "person.2.fill", word: "Partners", on: partners.contains { $0.on == true }, mark: partners.contains { $0.askedMe == true }, look: look)
+                }
+                .accessibilityLabel(partnerSpoken(pk.2))
+            }
+            if model.mayDelete("video") && ["Movie", "Episode", "Series", "Season"].contains(it.type ?? "") {
+                Button { delGo = true } label: { ActIcon(symbol: "trash", word: "Delete", look: look) }
+                    .accessibilityLabel("Delete \(it.label)…")
+                    .modifier(DeleteFlow(kind: "video", id: it.id, go: $delGo, leaveAfter: true, before: nil))
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: 560)
+    }
+
+    private func partnerSpoken(_ name: String) -> String {
+        if let a = partners.first(where: { $0.askedMe == true }) { return "\(a.partner) asks to be play together partners for \(name)" }
+        let on = partners.filter { $0.on == true }.map { $0.partner }
+        return on.isEmpty ? "Play together partners for \(name)" : "Play together partner: \(on.joined(separator: ", ")), for \(name)"
+    }
+
+    /// Low vision: big buttons with their whole words, under each other.
+    @ViewBuilder private func lowButtons(_ it: Item, _ look: Look) -> some View {
+        let vid = it.type != "Series"
+        if vid {
+            BigButton(it.canResume ? "Resume" : "Play", main: true, look: look) { playItem(it, resume: it.canResume) }
+            BigButton("Play together", look: look) { model.play(it, resume: it.canResume, together: true) }
+            if it.canResume { BigButton("Start over", look: look) { playItem(it, resume: false) } }
+        }
+        if it.type == "Movie" || it.type == "Series" { BigButton(isFav ? "Remove from favorites" : "Add to favorites", look: look) { toggleFav(it) } }
+        if vid { BigButton(isPlayed ? "Mark as not watched" : "Mark as watched", look: look) { togglePlayed(it) } }
+        if it.hasAD == false { BigButton(isAsked ? "Asked for audio description" : "Ask for audio description", look: look) { ask(it) } }
+        // play together partners: the show's (an episode's is its show's) or the film's
+        if let pk = partnerKey {
+            NavigationLink {
+                PartnerView(kind: pk.0, key: pk.1, title: pk.2)
+            } label: {
+                Text("Play together partner").bold().frame(maxWidth: .infinity, minHeight: 64)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(look.card))
+                    .foregroundStyle(look.fg)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(look.line, lineWidth: look.lineWidth))
+            }
+        }
+        // an opened show, movie or episode: Delete (this one, its season or the whole show)
+        if ["Movie", "Episode", "Series", "Season"].contains(it.type ?? "") { DeleteButton(kind: "video", id: it.id, look: look) }
+    }
+
+    private func loadPartners() async {
+        guard let pk = partnerKey, let api = model.api else { return }
+        if let r = try? await api.get("api/play/partners", ["kind": pk.0, "key": pk.1], as: PartnersResponse.self) { partners = r.partners }
     }
 
     /// The cast (those the PC can list titles for).
@@ -520,6 +605,25 @@ struct DetailPage: View {
     private func loadEpisodes() async {
         guard let api = model.api, !season.isEmpty else { return }
         episodes = (try? await api.get("api/play/list", ["kind": "episodes", "parent": season], as: ItemsResponse.self).items) ?? []
+    }
+}
+
+/// A picture and one word: the small things to do on a title's page. Filled and coloured when it's on (a favorite, watched);
+/// a dot when something waits there (someone asks to be partners).
+struct ActIcon: View {
+    let symbol: String
+    let word: String
+    var on = false
+    var mark = false
+    let look: Look
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 23)).foregroundStyle(on ? look.accent : look.fg).frame(height: 28)
+                .overlay(alignment: .topTrailing) { if mark { Circle().fill(Color.orange).frame(width: 10, height: 10).offset(x: 6, y: -2) } }
+            Text(word).font(.caption.weight(.semibold)).foregroundStyle(look.fg).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .contentShape(Rectangle())
     }
 }
 

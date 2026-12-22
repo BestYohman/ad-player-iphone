@@ -3,6 +3,12 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.39.0 - 2026-12-22
+- A show's, movie's or episode's page in full vision: Favorite, Download, Watched, Partners and Delete are icons with one word each, in a row under Play. The icon is filled and coloured when it's a favorite, watched, downloaded or has a partner; a dot on Partners means someone is asking you.
+- Favorite, Download and Watched are new on this page, and Ask for audio description when it has none. Download keeps the sound only, and says so first.
+- Play and Play together are side by side, the same height.
+- Low vision: Add to favorites, Mark as watched and Ask for audio description are on this page too, as big buttons.
+
 ## 1.38.0 - 2026-12-21
 - Cast: a show's, movie's or episode's page lists the cast; choosing someone shows everything they're in - movies and shows, newest first, then the single episodes they were a guest in. With no vision it's at the end of About it.
 - Skip intro: a button while a show's opening theme plays, for episodes whose opening Emby has found. Playing together it skips for everyone, and only whoever can control it has the button. With no vision it's the first button, and said once.
