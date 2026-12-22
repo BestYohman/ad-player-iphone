@@ -372,7 +372,7 @@ final class Together: ObservableObject {
 
     // MARK: this phone's player
 
-    private var mediaReady: Bool {
+    var mediaReady: Bool {
         if kind == "book" { return (book?.ready ?? false) && book?.bookID == room?.item }
         return (phone?.ready ?? false) && phone?.currentItemID == room?.item
     }
