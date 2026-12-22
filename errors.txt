@@ -1,0 +1,1 @@
+ADPlayer/Intro.swift:37:36: error: 'mediaReady' is inaccessible due to 'private' protection level
