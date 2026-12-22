@@ -34,9 +34,11 @@ jobs:
           xcrun simctl install "$U" build/Debug-iphonesimulator/ADPlayer.app
           for S in full low; do
             curl -fsS -X POST -d "sight=$S" http://127.0.0.1:8080/api/play/sight
-            for I in m_magic s_chase e1 m_west; do
+            for I in m_magic s_chase e1 m_west s_chase; do
               SIMCTL_CHILD_SHOT_ITEM=$I xcrun simctl launch --terminate-running-process "$U" com.home.adplayer -server http://127.0.0.1:8080
               sleep 12; xcrun simctl io "$U" screenshot "shots/${S}_$I.png"
+              sleep 15; xcrun simctl io "$U" screenshot "shots/${S}_${I}_later.png"
+              ps -Ao pcpu,comm | grep -i "ADPlayer" | grep -v grep | sed "s/^/$S $I cpu /" >> shots/cpu.txt || true
             done
           done
       - name: Keep them
