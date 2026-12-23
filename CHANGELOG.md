@@ -5,6 +5,7 @@ Install with Sideloadly.
 
 ## 1.42.0 - 2026-12-23
 - Control only opens Now playing, as if it played here: the name, the chapter, where it is, and the same buttons, with chapters, bookmarks and speed, plus Join to listen and Done controlling. You can look around meanwhile; Now playing on Home goes back to it.
+- Fixed: playing together, after Pause and Play it started a little late: it was started early on purpose, then paused again just before everyone started.
 
 ## 1.41.0 - 2026-12-23
 - Control only: when a play together partner (or your own TV) is playing something and you may control it, its card has Control only beside Join. You can play, pause, skip, change chapter or episode, and stop it from here without joining to listen. Two-finger double tap plays or pauses it. Who may is in Settings, Who can control playing together.

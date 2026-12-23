@@ -48,7 +48,7 @@ final class Together: ObservableObject {
     private var hasClock = false
     private var lastAt = 0.0
     private var fixing = false              // evening out a small difference (until within 0.02 s)
-    private var goAt = 0.0
+    private var goAt = 0.0, goFired = 0.0              // (goFired: the moment it was started for already, a little early)
     private var goTask: Task<Void, Never>?
     private var aheadTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
@@ -254,7 +254,7 @@ final class Together: ObservableObject {
     private func stopTimers() {
         goTask?.cancel(); goTask = nil
         aheadTask?.cancel(); aheadTask = nil
-        goAt = 0
+        goAt = 0; goFired = 0
     }
 
     private func syncSeek(_ t: Double, _ why: String = "") {
@@ -462,8 +462,11 @@ final class Together: ObservableObject {
         if !go {
             waitingAhead = false; fixing = false
             aheadTask?.cancel(); aheadTask = nil
-            if mediaRate != 0 { pause() }
             let g = r.goAt ?? 0
+            // (started for this moment already - early, by as long as the sound takes to come: it runs on. It was paused
+            //  again here, a moment before everyone started, and then started late)
+            if clocked(r) && g > 0 && goFired == g && !held && mediaRate != 0 { return }
+            if mediaRate != 0 { pause() }
             if clocked(r) && g > 0 && !held {
                 // ready at the place, and started at the moment everyone starts (the room set it a little ahead)
                 if abs(diff) > 0.15 { syncSeek(tg, String(format: "ready to start: %.2f s from the room's place", diff)) }
@@ -474,7 +477,7 @@ final class Together: ObservableObject {
                         if wait > 0 { try? await Task.sleep(nanoseconds: self?.nanos(wait) ?? 0) }
                         guard let self = self, !Task.isCancelled else { return }
                         self.goTask = nil
-                        if self.room?.goAt == g && self.mediaReady && !self.held && !self.localHold { self.play(rate: base) }
+                        if self.room?.goAt == g && self.mediaReady && !self.held && !self.localHold { self.goFired = g; self.play(rate: base) }
                     }
                 }
             } else {
