@@ -837,6 +837,12 @@ final class AppModel: ObservableObject {
     /// at: start this many seconds into the book (a chapter); otherwise her place when resume is true.
     func playBook(id: String, label: String, resume: Bool, at: Double? = nil, together startTogether: Bool = false) {
         if video.active { video.stop() }
+        if together.remoteIsBook && together.remote?.item == id, let at = at, !startTogether {
+            together.remoteDo("seek", ["pos": String(format: "%.1f", at)])      // a chapter or bookmark of the book controlled there
+            showPlayer = true
+            return
+        }
+        if together.remote != nil { together.remoteClose(quiet: true) }
         if together.active && together.isBook && together.room?.item == id, let at = at, !startTogether {
             together.seekTo(at)                                    // a chapter of the book we're listening to together
             showPlayer = true
@@ -965,7 +971,7 @@ final class AppModel: ObservableObject {
         tvStatus = s
         if s.playing {
             tvMisses = 0
-        } else if showPlayer && Date().timeIntervalSince(tvStartedAt) > 10 {
+        } else if showPlayer && together.remote == nil && Date().timeIntervalSince(tvStartedAt) > 10 {
             // it finished, or was stopped on the TV itself: back to choosing something
             tvMisses += 1
             if tvMisses >= 2 {
@@ -985,6 +991,7 @@ final class AppModel: ObservableObject {
     func playPause() {
         if video.active { video.playPause(); return }
         if together.active { together.command("playpause"); return }
+        if together.remote != nil { together.remotePlayPause(); return }
         if isPhone {
             if book.active { book.togglePause() }
             else if phone.active { phone.togglePause() }

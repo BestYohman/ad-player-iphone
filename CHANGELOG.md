@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.42.0 - 2026-12-23
+- Control only opens Now playing, as if it played here: the name, the chapter, where it is, and the same buttons, with chapters, bookmarks and speed, plus Join to listen and Done controlling. You can look around meanwhile; Now playing on Home goes back to it.
+
 ## 1.41.0 - 2026-12-23
 - Control only: when a play together partner (or your own TV) is playing something and you may control it, its card has Control only beside Join. You can play, pause, skip, change chapter or episode, and stop it from here without joining to listen. Two-finger double tap plays or pauses it. Who may is in Settings, Who can control playing together.
 - With the PC at 2.95.0: what your partner plays counts in your History and Stats too, not only your place.

@@ -37,7 +37,6 @@ struct RootView: View {
         } message: {
             Text("Type the code the TV shows.")
         }
-        .modifier(RemoteSheet(together: model.together))
         .onChange(of: phase) { newPhase in
             model.scene(active: newPhase == .active)
         }
@@ -532,52 +531,6 @@ struct InvitesSection: View {
     }
 }
 
-/// The window for Control only, over whatever is on the screen (swiped down, it's done).
-struct RemoteSheet: ViewModifier {
-    @ObservedObject var together: Together
-    func body(content: Content) -> some View {
-        content.sheet(isPresented: Binding(get: { together.remote != nil }, set: { if !$0 { together.remoteClose() } })) {
-            RemoteView(together: together)
-        }
-    }
-}
-
-/// Control only: what a partner (or her own TV) plays, controlled from here - nothing plays on this phone.
-struct RemoteView: View {
-    @ObservedObject var together: Together
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if let r = together.remote {
-                    let book = r.kind == "book"
-                    Section {
-                        Text(r.title ?? "")
-                        Text(r.status ?? "")
-                        Text(Speak.position(r.pos ?? 0) + ((r.runtime ?? 0) > 0 ? " of \(Speak.duration(r.runtime ?? 0))" : "") +
-                             ((r.chapter ?? "").isEmpty ? "" : ". \(r.chapter!)"))
-                    }
-                    Section {
-                        Button(r.playing == true ? "Pause" : "Play") { together.remoteDo(r.playing == true ? "pause" : "play") }
-                        Button("Back 30 seconds") { together.remoteDo("skip", by: -30) }
-                        Button("Forward 30 seconds") { together.remoteDo("skip", by: 30) }
-                        if r.hasPrev == true { Button("Previous chapter") { together.remoteDo("prev") } }
-                        if r.hasNext == true { Button(book ? "Next chapter" : "Next episode") { together.remoteDo("next") } }
-                        Button("Stop it there") { together.remoteDo("stop") }
-                    }
-                    Section {
-                        Button(book ? "Join to listen" : "Join") { together.remoteJoin() }
-                    }
-                }
-            }
-            .navigationTitle("Controlling \(together.remote?.on ?? "it")")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { together.remoteClose() } } }
-            // (two-finger double tap: play or pause there)
-            .accessibilityAction(.magicTap) { together.remoteDo(together.remote?.playing == true ? "pause" : "play") }
-        }
-    }
-}
-
 /// "Now playing: …" at the top of Home, to get back to the controls.
 struct NowPlayingRow: View {
     @EnvironmentObject var model: AppModel
@@ -597,6 +550,7 @@ struct NowPlayingRow: View {
 
     private var nowTitle: String? {
         if together.active { return together.room?.title ?? "playing together" }
+        if let r = together.remote { return (r.title ?? "") + " on " + (r.on ?? "the other device") }
         if model.isPhone {
             if book.active { return book.title }
             return phone.active ? phone.title : nil
@@ -1158,11 +1112,13 @@ struct NowPlayingView: View {
                 // read top to bottom: what it is, the chapter, where it is, the time left - then the buttons
                 if together.active {
                     TogetherControls(together: together, book: book, phone: phone)
+                } else if together.remote != nil {
+                    RemoteControls(together: together)
                 } else {
                     soloControls
                 }
                 Section {
-                    if model.isPhone && !together.active && (phone.active || book.active) {
+                    if model.isPhone && !together.active && together.remote == nil && (phone.active || book.active) {
                         Button("Play together") { model.playTogetherNow() }
                     }
                     // the book that's open here: Delete (it stops first)
@@ -1528,6 +1484,57 @@ struct TogetherControls: View {
             } header: {
                 Heading("Listening")
             }
+        }
+    }
+}
+
+/// Control only: what a partner (or her own TV) plays - the same Now playing as if it played here, with the buttons going
+/// to the other device.
+struct RemoteControls: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var together: Together
+    @State private var clock = Date()
+
+    var body: some View {
+        let _ = clock
+        let r = together.remote
+        let book = together.remoteIsBook
+        let pos = together.remotePos, len = r?.runtime ?? 0
+        let paused = r?.playing != true
+        PlayHeader(title: (r?.title ?? "") + (together.remoteAuthor.isEmpty ? "" : ", by \(together.remoteAuthor)"),
+                   chapter: book ? together.remoteChapter(pos) : nil,
+                   status: PlayHeader.status(r?.status ?? "", pos, len) + " On \(r?.on ?? "the other device"), controlled from here.",
+                   left: len > 0 ? PlayHeader.left(pos, len, paused: paused) : nil,
+                   value: placeText(pos, len),
+                   move: { by in together.remoteSkip(by, quiet: true) })
+            .onReceive(PlayHeader.everySecond) { clock = $0 }
+        Section {
+            Button(paused ? "Play" : "Pause") { together.remotePlayPause() }
+            Button("Back 30 seconds") { together.remoteSkip(-30) }
+            Button("Forward 30 seconds") { together.remoteSkip(30) }
+            Button("Stop") { together.remoteDo("stop") }
+            if r?.hasPrev == true { Button("Previous chapter") { together.remoteDo("prev") } }
+            if r?.hasNext == true { Button(book ? "Next chapter" : "Next episode") { together.remoteDo("next") } }
+            if book, let id = r?.item {
+                Button("Add a bookmark here") { model.addBookmark(bookID: id, at: together.remotePos) }
+                NavigationLink("Bookmarks") { BookmarkList(bookID: id, bookTitle: r?.title ?? "") }
+                if !together.remoteChapters.isEmpty { NavigationLink("Chapters") { ChapterList(bookID: id, bookTitle: r?.title ?? "") } }
+            }
+        }
+        if book {
+            Section {
+                Picker("Speed", selection: Binding(get: { r?.rate ?? 1 }, set: { v in together.remoteDo("rate", ["rate": String(v)], done: v == 1 ? "Normal speed." : "Speed \(BookPlayer.number(v)) times.") })) {
+                    ForEach(BookPlayer.speeds, id: \.self) { v in
+                        Text(BookPlayer.speedLabel(v)).tag(v)
+                    }
+                }
+            } header: {
+                Heading("Listening")
+            }
+        }
+        Section {
+            Button(book ? "Join to listen" : "Join") { together.remoteJoin() }
+            Button("Done controlling") { together.remoteClose() }
         }
     }
 }

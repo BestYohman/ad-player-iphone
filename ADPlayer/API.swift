@@ -537,7 +537,10 @@ struct TogetherMember: Decodable, Equatable, Hashable {
 struct RemoteState: Decodable, Equatable {
     var id: String? = nil
     var kind: String? = nil
+    var item: String? = nil
     var title: String? = nil
+    var run: Bool? = nil
+    var rate: Double? = nil
     /// where it plays: "Ann's TV"
     var on: String? = nil
     var status: String? = nil
@@ -550,7 +553,7 @@ struct RemoteState: Decodable, Equatable {
     var gone: Bool? = nil
     var msg: String? = nil
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, on, status, playing, pos, runtime, chapter, gone, msg
+        case id, kind, item, title, run, rate, on, status, playing, pos, runtime, chapter, gone, msg
         case hasNext = "has_next"
         case hasPrev = "has_prev"
     }

@@ -903,7 +903,7 @@ final class Together: ObservableObject {
         for inv in r.rooms where declined[inv.id] != nil && inv.invited == true && Double(inv.invitedAgo ?? 1_000_000) < Date().timeIntervalSince(declined[inv.id]!) {
             declined[inv.id] = nil; seenInvites.remove(inv.id + ":i")
         }
-        invites = r.rooms.filter { declined[$0.id] == nil }
+        invites = r.rooms.filter { declined[$0.id] == nil && $0.id != remote?.id }
         for inv in invites where !seenInvites.contains(inv.id + (inv.invited == true ? ":i" : "")) {
             seenInvites.insert(inv.id + (inv.invited == true ? ":i" : ""))     // (again when an invitation comes for a room already listed)
             if inBackground {
@@ -946,9 +946,40 @@ final class Together: ObservableObject {
     // MARK: control only
 
     /// What a partner (or her own TV) plays, controlled from here without joining to listen - what the PC said last.
-    @Published var remote: RemoteState?
+    /// The player opens as if it played here; nothing plays on this phone.
+    @Published private(set) var remote: RemoteState?
+    @Published private(set) var remoteChapters: [BookChapter] = []
+    @Published private(set) var remoteAuthor = ""
+    private var remoteAt = Date()
     private var remoteTask: Task<Void, Never>?
     private var remoteBusy = false
+    var remoteIsBook: Bool { remote?.kind == "book" }
+
+    /// Where it's at now (counted on from what the PC said last).
+    var remotePos: Double {
+        guard let r = remote else { return 0 }
+        let p = (r.pos ?? 0) + (r.run == true ? Date().timeIntervalSince(remoteAt) * (r.rate ?? 1) : 0)
+        let len = r.runtime ?? 0
+        return len > 0 ? min(p, len) : p
+    }
+    func remoteChapter(_ pos: Double) -> String? {
+        guard let i = remoteChapters.lastIndex(where: { $0.start <= pos + 0.5 }) else { return remote?.chapter }
+        return remoteChapters.spoken(i)
+    }
+
+    private func remoteGot(_ r: RemoteState) {
+        let was = remote?.item
+        remoteAt = Date()
+        remote = r
+        guard was != r.item else { return }
+        remoteChapters = []; remoteAuthor = ""
+        guard r.kind == "book", let id = r.item, let api = api else { return }
+        Task {
+            guard let b = try? await api.get("api/play/books/book", ["id": id], as: BookDetail.self), self.remote?.item == id else { return }
+            self.remoteChapters = b.chapters
+            self.remoteAuthor = b.author ?? ""
+        }
+    }
 
     func remoteOpen(_ inv: Invite) {
         guard let api = api else { return }
@@ -956,8 +987,12 @@ final class Together: ObservableObject {
         Task {
             do {
                 let r = try await api.post("api/play/together/remote", ["cid": cid, "room": inv.id], as: RemoteState.self)
+                self.stopPlayers()
                 self.remoteBusy = false
-                self.remote = r
+                self.remote = nil
+                self.remoteGot(r)
+                self.invites.removeAll { $0.id == inv.id }
+                self.model?.showPlayer = true
                 self.say("You control \(r.title ?? inv.title) on \(r.on ?? "the other device"). Nothing plays here.")
                 self.remoteWatch()
             } catch {
@@ -973,48 +1008,53 @@ final class Together: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 guard let self = self, !Task.isCancelled, let id = self.remote?.id, let api = self.api else { return }
+                // (something is played here now, or together: not controlling any more)
+                if self.active || self.phone?.active == true || self.book?.active == true || self.model?.video.active == true { self.remoteClose(quiet: true); return }
                 if self.inBackground || self.remoteBusy { continue }
                 guard let r = try? await api.get("api/play/together/remote", ["cid": self.cid, "room": id], as: RemoteState.self),
                       self.remote?.id == id, !self.remoteBusy else { continue }
                 if r.gone == true { self.remoteEnd(r.msg ?? "It has stopped playing there."); return }
-                if r != self.remote { self.remote = r }
+                self.remoteGot(r)
             }
         }
     }
 
-    private func remoteEnd(_ text: String) {
-        remote = nil
+    private func remoteEnd(_ text: String, close: Bool = true) {
+        remote = nil; remoteChapters = []
         remoteTask?.cancel(); remoteTask = nil
+        if close { model?.showPlayer = false }
         if !text.isEmpty { say(text) }
         Task { await pollInvites() }
     }
 
-    /// play, pause, skip (by seconds), next, prev, stop
-    func remoteDo(_ action: String, by: Int = 0) {
+    /// play, pause, skip (by), seek (pos), rate, next, prev, stop. quiet: VoiceOver reads the new place by itself.
+    func remoteDo(_ action: String, _ more: [String: String] = [:], done: String? = nil, quiet: Bool = false) {
         guard let api = api, let id = remote?.id else { return }
         remoteBusy = true
+        var form = ["cid": cid, "room": id, "action": action]
+        for (k, v) in more { form[k] = v }
         Task {
             defer { self.remoteBusy = false }
             do {
-                let r = try await api.post("api/play/together/remote_do", ["cid": cid, "room": id, "action": action, "by": String(by)], as: RemoteState.self)
+                let r = try await api.post("api/play/together/remote_do", form, as: RemoteState.self)
                 guard self.remote?.id == id else { return }
                 if r.gone == true { self.remoteEnd(action == "stop" ? "Stopped." : (r.msg ?? "It has stopped playing there.")); return }
-                self.remote = r
-                switch action {
-                case "play": self.say("Playing.")
-                case "pause": self.say("Paused.")
-                case "skip": self.say("\(by < 0 ? "Back" : "Forward") \(abs(by)) seconds. Now at \(Speak.position(r.pos ?? 0)).")
-                default: self.say((r.kind == "book" ? r.chapter : r.title) ?? "Done.")
-                }
+                self.remoteGot(r)
+                if quiet { return }
+                self.say(done ?? (r.kind == "book" ? self.remoteChapter(r.pos ?? 0) : r.title) ?? "Done.")
             } catch {
                 self.say(error.localizedDescription)
             }
         }
     }
+    func remotePlayPause() { remote?.playing == true ? remoteDo("pause", done: "Paused.") : remoteDo("play", done: "Playing.") }
+    func remoteSkip(_ by: Double, quiet: Bool = false) {
+        remoteDo("skip", ["by": String(Int(by))], done: "\(by < 0 ? "Back" : "Forward") \(Int(abs(by))) seconds. Now at \(Speak.position(max(0, remotePos + by))).", quiet: quiet)
+    }
 
-    func remoteClose() {
+    func remoteClose(quiet: Bool = false) {
         guard let id = remote?.id else { return }
-        remoteEnd("Done. It carries on there.")
+        remoteEnd(quiet ? "" : "Done. It carries on there.", close: !quiet)
         if let api = api {
             Task { _ = try? await api.post("api/play/together/remote_do", ["cid": cid, "room": id, "action": "leave"], as: RemoteState.self) }
         }
@@ -1023,14 +1063,9 @@ final class Together: ObservableObject {
     /// From controlling it to listening as well.
     func remoteJoin() {
         guard let r = remote, let id = r.id else { return }
-        remote = nil
+        remote = nil; remoteChapters = []
         remoteTask?.cancel(); remoteTask = nil
-        let inv = Invite(id: id, title: r.title ?? "", by: r.on ?? "", kind: r.kind ?? "video", names: nil, invited: nil, invitedBy: nil, invitedAgo: nil, tv: nil, mine: nil, dev: nil)
-        // (once its window has gone: the player opens over the page)
-        Task {
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            self.join(inv)
-        }
+        join(Invite(id: id, title: r.title ?? "", by: r.on ?? "", kind: r.kind ?? "video", names: nil, invited: nil, invitedBy: nil, invitedAgo: nil, tv: nil, mine: nil, dev: nil))
     }
 
     // MARK: inviting

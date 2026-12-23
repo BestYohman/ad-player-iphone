@@ -77,7 +77,7 @@ struct WatchRoot: View {
         .tint(look.accent)
         .modifier(LowSize(size: model.low ? Look.typeSize(model) : nil))
         .preferredColorScheme(look.bg == .white ? .light : .dark)
-        .overlay(alignment: .bottom) { MiniBar(video: model.video, phone: model.phone, book: model.book, look: look) }
+        .overlay(alignment: .bottom) { MiniBar(video: model.video, phone: model.phone, book: model.book, together: model.together, look: look) }
         .fullScreenCover(isPresented: $model.showPlayer) {
             NowPlayingView(phone: model.phone, book: model.book, together: model.together, tv: model.tvState)
                 .environmentObject(model)
@@ -104,10 +104,12 @@ struct MiniBar: View {
     @ObservedObject var video: VideoModel
     @ObservedObject var phone: PhonePlayer
     @ObservedObject var book: BookPlayer
+    @ObservedObject var together: Together
     let look: Look
 
     var body: some View {
-        let title = video.active ? video.title : phone.active ? phone.title : book.active ? book.title : ""
+        let rc = together.remote
+        let title = rc != nil ? (rc?.title ?? "") : video.active ? video.title : phone.active ? phone.title : book.active ? book.title : ""
         if !title.isEmpty && !video.shown && !model.showPlayer {
             HStack(spacing: 10) {
                 Button {
@@ -115,7 +117,7 @@ struct MiniBar: View {
                 } label: {
                     VStack(alignment: .leading) {
                         Text(title).bold().lineLimit(1)
-                        Text(video.active ? "Playing on this phone" : "Now playing").font(.footnote).foregroundStyle(look.sub)
+                        Text(rc != nil ? "On \(rc?.on ?? "the other device")" : video.active ? "Playing on this phone" : "Now playing").font(.footnote).foregroundStyle(look.sub)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -123,11 +125,11 @@ struct MiniBar: View {
                 Button {
                     if video.active { video.playPause() } else { model.playPause() }
                 } label: {
-                    Image(systemName: (video.active ? video.paused : (phone.active ? phone.paused : book.paused)) ? "play.fill" : "pause.fill")
+                    Image(systemName: (rc != nil ? rc?.playing != true : video.active ? video.paused : (phone.active ? phone.paused : book.paused)) ? "play.fill" : "pause.fill")
                         .font(.title2).frame(width: 52, height: 52)
                         .background(Circle().fill(look.btn)).foregroundStyle(look.btnFg)
                 }
-                .accessibilityLabel((video.active ? video.paused : (phone.active ? phone.paused : book.paused)) ? "Play" : "Pause")
+                .accessibilityLabel((rc != nil ? rc?.playing != true : video.active ? video.paused : (phone.active ? phone.paused : book.paused)) ? "Play" : "Pause")
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 16).fill(look.card))
