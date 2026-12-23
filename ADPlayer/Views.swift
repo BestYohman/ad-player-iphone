@@ -37,6 +37,7 @@ struct RootView: View {
         } message: {
             Text("Type the code the TV shows.")
         }
+        .modifier(RemoteSheet(together: model.together))
         .onChange(of: phase) { newPhase in
             model.scene(active: newPhase == .active)
         }
@@ -519,12 +520,60 @@ struct InvitesSection: View {
                 ForEach(together.invites) { inv in
                     Text(inv.line)
                     Button("Join \(inv.invitedBy ?? inv.by): \(inv.title)") { together.join(inv) }
+                    // (they may control it: from here, without joining to listen)
+                    if inv.control == true { Button("Control only: \(inv.title)") { together.remoteOpen(inv) } }
                     Button("Not now") { together.decline(inv) }
                         .accessibilityLabel("Not now: \(inv.by), \(inv.title)")
                 }
             } header: {
                 Heading("Play together")
             }
+        }
+    }
+}
+
+/// The window for Control only, over whatever is on the screen (swiped down, it's done).
+struct RemoteSheet: ViewModifier {
+    @ObservedObject var together: Together
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(get: { together.remote != nil }, set: { if !$0 { together.remoteClose() } })) {
+            RemoteView(together: together)
+        }
+    }
+}
+
+/// Control only: what a partner (or her own TV) plays, controlled from here - nothing plays on this phone.
+struct RemoteView: View {
+    @ObservedObject var together: Together
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let r = together.remote {
+                    let book = r.kind == "book"
+                    Section {
+                        Text(r.title ?? "")
+                        Text(r.status ?? "")
+                        Text(Speak.position(r.pos ?? 0) + ((r.runtime ?? 0) > 0 ? " of \(Speak.duration(r.runtime ?? 0))" : "") +
+                             ((r.chapter ?? "").isEmpty ? "" : ". \(r.chapter!)"))
+                    }
+                    Section {
+                        Button(r.playing == true ? "Pause" : "Play") { together.remoteDo(r.playing == true ? "pause" : "play") }
+                        Button("Back 30 seconds") { together.remoteDo("skip", by: -30) }
+                        Button("Forward 30 seconds") { together.remoteDo("skip", by: 30) }
+                        if r.hasPrev == true { Button("Previous chapter") { together.remoteDo("prev") } }
+                        if r.hasNext == true { Button(book ? "Next chapter" : "Next episode") { together.remoteDo("next") } }
+                        Button("Stop it there") { together.remoteDo("stop") }
+                    }
+                    Section {
+                        Button(book ? "Join to listen" : "Join") { together.remoteJoin() }
+                    }
+                }
+            }
+            .navigationTitle("Controlling \(together.remote?.on ?? "it")")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { together.remoteClose() } } }
+            // (two-finger double tap: play or pause there)
+            .accessibilityAction(.magicTap) { together.remoteDo(together.remote?.playing == true ? "pause" : "play") }
         }
     }
 }

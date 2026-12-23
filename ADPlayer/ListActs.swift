@@ -47,7 +47,7 @@ struct TgAllowView: View {
                     }
                 } else { Text("Getting the people…") }
             } footer: {
-                Text("When you start playing together, only you (on any of your devices) can play, pause, skip or stop it for everyone. Turn on the people who can always do it too. You can also let someone while playing together.")
+                Text("When you start playing together, only you (on any of your devices) can play, pause, skip or stop it for everyone. Turn on the people who can always do it too. A play together partner you turn on can also control what you play from their own phone without joining to listen (Control only). You can also let someone while playing together.")
             }
         }
         .navigationTitle("Who can control playing together")

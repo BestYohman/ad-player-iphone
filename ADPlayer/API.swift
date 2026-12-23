@@ -533,6 +533,29 @@ struct TogetherMember: Decodable, Equatable, Hashable {
     let tv: String?
 }
 
+/// Control only (PC 2.95.0): how it goes with what a partner plays, for someone controlling it without listening.
+struct RemoteState: Decodable, Equatable {
+    var id: String? = nil
+    var kind: String? = nil
+    var title: String? = nil
+    /// where it plays: "Ann's TV"
+    var on: String? = nil
+    var status: String? = nil
+    var playing: Bool? = nil
+    var pos: Double? = nil
+    var runtime: Double? = nil
+    var chapter: String? = nil
+    var hasNext: Bool? = nil
+    var hasPrev: Bool? = nil
+    var gone: Bool? = nil
+    var msg: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case id, kind, title, on, status, playing, pos, runtime, chapter, gone, msg
+        case hasNext = "has_next"
+        case hasPrev = "has_prev"
+    }
+}
+
 struct TogetherPerson: Decodable, Equatable, Hashable {
     let name: String
     let state: String?
@@ -572,8 +595,10 @@ struct Invite: Decodable, Identifiable, Hashable {
     var partner: Bool? = nil
     var mode: String? = nil
     var item: String? = nil
+    /// (PC 2.95.0) this person may control it - also without joining to listen
+    var control: Bool? = nil
     enum CodingKeys: String, CodingKey {
-        case id, title, by, kind, names, invited, tv, dev, partner, mode, item
+        case id, title, by, kind, names, invited, tv, dev, partner, mode, item, control
         case mine = "self"
         case invitedBy = "invited_by"
         case invitedAgo = "invited_ago"

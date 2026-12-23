@@ -943,6 +943,96 @@ final class Together: ObservableObject {
         #endif
     }
 
+    // MARK: control only
+
+    /// What a partner (or her own TV) plays, controlled from here without joining to listen - what the PC said last.
+    @Published var remote: RemoteState?
+    private var remoteTask: Task<Void, Never>?
+    private var remoteBusy = false
+
+    func remoteOpen(_ inv: Invite) {
+        guard let api = api else { return }
+        say("Connecting.")
+        Task {
+            do {
+                let r = try await api.post("api/play/together/remote", ["cid": cid, "room": inv.id], as: RemoteState.self)
+                self.remoteBusy = false
+                self.remote = r
+                self.say("You control \(r.title ?? inv.title) on \(r.on ?? "the other device"). Nothing plays here.")
+                self.remoteWatch()
+            } catch {
+                self.say(error.localizedDescription)
+                await self.pollInvites()
+            }
+        }
+    }
+
+    private func remoteWatch() {
+        remoteTask?.cancel()
+        remoteTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard let self = self, !Task.isCancelled, let id = self.remote?.id, let api = self.api else { return }
+                if self.inBackground || self.remoteBusy { continue }
+                guard let r = try? await api.get("api/play/together/remote", ["cid": self.cid, "room": id], as: RemoteState.self),
+                      self.remote?.id == id, !self.remoteBusy else { continue }
+                if r.gone == true { self.remoteEnd(r.msg ?? "It has stopped playing there."); return }
+                if r != self.remote { self.remote = r }
+            }
+        }
+    }
+
+    private func remoteEnd(_ text: String) {
+        remote = nil
+        remoteTask?.cancel(); remoteTask = nil
+        if !text.isEmpty { say(text) }
+        Task { await pollInvites() }
+    }
+
+    /// play, pause, skip (by seconds), next, prev, stop
+    func remoteDo(_ action: String, by: Int = 0) {
+        guard let api = api, let id = remote?.id else { return }
+        remoteBusy = true
+        Task {
+            defer { self.remoteBusy = false }
+            do {
+                let r = try await api.post("api/play/together/remote_do", ["cid": cid, "room": id, "action": action, "by": String(by)], as: RemoteState.self)
+                guard self.remote?.id == id else { return }
+                if r.gone == true { self.remoteEnd(action == "stop" ? "Stopped." : (r.msg ?? "It has stopped playing there.")); return }
+                self.remote = r
+                switch action {
+                case "play": self.say("Playing.")
+                case "pause": self.say("Paused.")
+                case "skip": self.say("\(by < 0 ? "Back" : "Forward") \(abs(by)) seconds. Now at \(Speak.position(r.pos ?? 0)).")
+                default: self.say((r.kind == "book" ? r.chapter : r.title) ?? "Done.")
+                }
+            } catch {
+                self.say(error.localizedDescription)
+            }
+        }
+    }
+
+    func remoteClose() {
+        guard let id = remote?.id else { return }
+        remoteEnd("Done. It carries on there.")
+        if let api = api {
+            Task { _ = try? await api.post("api/play/together/remote_do", ["cid": cid, "room": id, "action": "leave"], as: RemoteState.self) }
+        }
+    }
+
+    /// From controlling it to listening as well.
+    func remoteJoin() {
+        guard let r = remote, let id = r.id else { return }
+        remote = nil
+        remoteTask?.cancel(); remoteTask = nil
+        let inv = Invite(id: id, title: r.title ?? "", by: r.on ?? "", kind: r.kind ?? "video", names: nil, invited: nil, invitedBy: nil, invitedAgo: nil, tv: nil, mine: nil, dev: nil)
+        // (once its window has gone: the player opens over the page)
+        Task {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            self.join(inv)
+        }
+    }
+
     // MARK: inviting
 
     /// Only people who can sign in to the player; the ones already playing or invited aren't offered again.
