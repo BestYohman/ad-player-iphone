@@ -624,11 +624,14 @@ struct Partner: Decodable, Identifiable, Hashable {
     let waiting: Bool?
     let keepUpdated: Bool?
     let partnerKeepsUpdated: Bool?
+    /// Books: where I was is bookmarked before my place is moved up (PC 2.94.0; nil from one before it)
+    let savePlace: Bool?
     enum CodingKeys: String, CodingKey {
         case id, kind, key, title, partner, on, waiting
         case askedMe = "asked_me"
         case keepUpdated = "keep_updated"
         case partnerKeepsUpdated = "partner_keeps_updated"
+        case savePlace = "save_place"
     }
 }
 

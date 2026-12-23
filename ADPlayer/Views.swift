@@ -1965,6 +1965,15 @@ struct PartnerView: View {
                                 Text("Your place follows \(p.partner)'s, whoever is further on.").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
+                        if kind == "book", p.keepUpdated == true, let saves = p.savePlace {
+                            Toggle(isOn: Binding(get: { saves },
+                                                 set: { v in send("api/play/partners/save_place", ["id": p.id, "on": v ? "1" : "0"]) })) {
+                                VStack(alignment: .leading) {
+                                    Text("Save my place first")
+                                    Text("Before your place is moved up, where you were is kept as a bookmark.").font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         Button("Stop being partners") { send("api/play/partners/end", ["id": p.id]) }
                     } else {
                         Text("Asked \(p.partner) - waiting for them to say yes.")

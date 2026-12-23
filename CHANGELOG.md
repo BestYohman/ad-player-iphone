@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.40.0 - 2026-12-23
+- Play together partners, audiobooks: Save my place first. Before Keep me updated moves your place, where you were is kept as a bookmark. Off unless you turn it on (Play together partner in the book's actions).
+
 ## 1.39.0 - 2026-12-22
 - A show's, movie's or episode's page in full vision: Favorite, Download, Watched, Partners and Delete are icons with one word each, in a row under Play. The icon is filled and coloured when it's a favorite, watched, downloaded or has a partner; a dot on Partners means someone is asking you.
 - Favorite, Download and Watched are new on this page, and Ask for audio description when it has none. Download keeps the sound only, and says so first.
