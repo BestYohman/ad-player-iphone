@@ -3,6 +3,9 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.43.0 - 2026-12-25
+- Admin, Add my own AD: send a described file you have for a movie or a TV episode - a sound file, a zip, or a whole described video - from the Files app. You check what it's for, then it is added like any other AD. Also on a movie's and a season's page in Admin, Library. Needs the PC at 2.98.0.
+
 ## 1.42.0 - 2026-12-23
 - Control only opens Now playing, as if it played here: the name, the chapter, where it is, and the same buttons, with chapters, bookmarks and speed, plus Join to listen and Done controlling. You can look around meanwhile; Now playing on Home goes back to it.
 - Fixed: playing together, after Pause and Play it started a little late: it was started early on purpose, then paused again just before everyone started.

@@ -224,6 +224,10 @@ struct AdminScreenView: View {
             ButtonRow { ForEach(Array(objs(b, "actions").enumerated()), id: \.offset) { _, a in button(a) } }
         case "field":
             field(b)
+        case "upload":
+            AdminUploadView(label: str(b, "label"), post: str(b, "post"),
+                            form: ((b["form"] as? AdminJSON) ?? [:]).mapValues { "\($0)" },
+                            one: (b["one"] as? Bool) ?? false) { poke += 1 }
         case "chips":
             Picker(str(b, "label"), selection: Binding(get: { str(b, "value") },
                                                        set: { target = withParam(withParam(target, str(b, "param"), $0), "limit", "") })) {

@@ -232,6 +232,25 @@ struct API {
         return await adminSend(path, data, "application/json")
     }
 
+    /// One piece of a file being sent to the PC: what it answered, or nil when it couldn't be reached.
+    func adminPiece(_ path: String, _ args: [(String, String)], _ body: Data) async -> [String: Any]? {
+        // (every sign encoded: a "+" in a file's name would arrive as a space)
+        let enc = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
+        guard var parts = URLComponents(url: url(path), resolvingAgainstBaseURL: false) else { return nil }
+        parts.percentEncodedQuery = args.map { enc($0.0) + "=" + enc($0.1) }.joined(separator: "&")
+        guard let u = parts.url else { return nil }
+        var request = URLRequest(url: u)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        if !API.token.isEmpty { request.setValue(API.token, forHTTPHeaderField: "X-ADP-Token") }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.httpShouldHandleCookies = false
+        request.httpBody = body
+        guard let (data, _) = try? await API.session.data(for: request) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
     /// (kept for the first Admin screen's calls)
     func adminPost(_ path: String, _ form: [String: String]) async -> String { await adminPostForm(path, form).0 }
 
