@@ -326,6 +326,17 @@ struct API {
 
 // MARK: - What the PC sends back
 
+/// A server with no videos, only sound to listen to (all of it audio description): nothing about pictures, subtitles or
+/// what has description and what hasn't; "watched" is "finished" there, and "watching" "listening".
+enum OnlySound {
+    static var on = false
+    static func words(_ t: String, _ title: Bool? = nil) -> String {
+        guard on || title == true else { return t }
+        return t.replacingOccurrences(of: "watching", with: "listening").replacingOccurrences(of: "watched", with: "finished")
+            .replacingOccurrences(of: "Watched", with: "Finished").replacingOccurrences(of: "WATCHING", with: "LISTENING")
+    }
+}
+
 /// Who is signed in on this phone, and about the PC.
 struct Me: Decodable {
     let signedIn: Bool?
@@ -356,9 +367,12 @@ struct Me: Decodable {
     var playPrefs: PlayPrefs? = nil
     /// (PC 2.71.0) the people always let control playing together that this person starts (lower-case names)
     var tgAllow: [String]? = nil
+    /// (AD Player Server 0.5.1) it has no videos, only sound to listen to
+    var audioOnly: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case name, role, away, sight, admin
+        case audioOnly = "audio_only"
         case pcAdmin = "pc_admin"
         case canDelete = "can_delete"
         case listPrefs = "list_prefs"
@@ -632,7 +646,7 @@ struct Invite: Decodable, Identifiable, Hashable {
         let others = (names ?? []).filter { $0 != by }
         if partner == true {
             let heard = kind == "book" || mode == "audio"
-            return "\(by) is \(heard ? "listening to" : "watching") \(title)" + ((dev ?? "").isEmpty ? "" : " on their \(dev!)") +
+            return "\(by) is \(heard || OnlySound.on ? "listening to" : "watching") \(title)" + ((dev ?? "").isEmpty ? "" : " on their \(dev!)") +
                 " - you're play together partners. Join to \(kind == "book" ? "listen" : "watch") with them, in step."
         }
         if tv == true { return "Your \(dev ?? "TV") is playing \(title). Join to carry on here, in step with it." }
@@ -729,9 +743,12 @@ struct Item: Decodable, Identifiable, Hashable {
     var date: String? = nil
     /// How much of a show or season has description (nil: all of it, or not known; 0: none of a season).
     var adPct: Int? = nil
+    /// Only sound, no video: that is its audio description.
+    var audioOnly: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, type, label, length, played, resume, favorite, requested, count, text, date
+        case audioOnly = "audio_only"
         case resumeTicks = "resume_ticks"
         case hasAD = "has_ad"
         case adPct = "ad_pct"
@@ -750,13 +767,13 @@ struct Item: Decodable, Identifiable, Hashable {
                 .filter { !$0.isEmpty }.joined(separator: ", ")
         }
         if type == "Season" {
-            return [label, (count ?? 0) > 0 ? "\(count!) episodes" : "", adPart, played == true ? "watched" : ""]
+            return [label, (count ?? 0) > 0 ? "\(count!) episodes" : "", adPart, played == true ? OnlySound.words("watched", audioOnly) : ""]
                 .filter { !$0.isEmpty }.joined(separator: ", ")
         }
         var parts = [label]
         if let length = length, !length.isEmpty { parts.append(length) }
         if let resume = resume, !resume.isEmpty { parts.append("resumes at \(resume)") }
-        if played == true { parts.append("watched") }
+        if played == true { parts.append(OnlySound.words("watched", audioOnly)) }
         if hasAD == false { parts.append("without description") }
         return parts.joined(separator: ", ")
     }
@@ -1182,7 +1199,7 @@ struct ListView: Codable, Equatable {
         ("released", "Release date", true), ("year", "Year", true), ("runtime", "Runtime", false),
         ("critic", "Critic rating", true), ("rating", "Community rating", true), ("parental", "Parental rating", false),
         ("plays", "Plays", true), ("random", "Random", false)]
-    static let states: [(String, String)] = [("", "Any"), ("unplayed", "Not watched"), ("played", "Watched"), ("resumable", "In progress")]
+    static var states: [(String, String)] { [("", "Any"), ("unplayed", OnlySound.words("Not watched")), ("played", OnlySound.words("Watched")), ("resumable", "In progress")] }
 
     static func ways(_ sort: String) -> (String, String) {
         switch sort {

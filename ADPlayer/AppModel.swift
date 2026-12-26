@@ -13,7 +13,7 @@ final class AppModel: ObservableObject {
     static let shared = AppModel()
 
     nonisolated static let phoneID = "__local"
-    nonisolated static let phoneName = "This phone - just the audio"
+    nonisolated static var phoneName: String { OnlySound.on ? "This phone" : "This phone - just the audio" }
 
     @Published var server: String = UserDefaults.standard.string(forKey: "server") ?? "" {
         didSet { if oldValue != server && video.active { video.stop(saving: false) } }   // (another PC: this one's video ends)
@@ -51,6 +51,7 @@ final class AppModel: ObservableObject {
     @Published var booksNote = ""
     @Published var me: Me? {
         didSet {                       // kept, so the right layout shows straight away next time (before the PC answers)
+            if let m = me { OnlySound.on = m.audioOnly == true }
             if let v = me?.sight { UserDefaults.standard.set(v, forKey: "sight") }
             if let o = me?.sightOpts, let d = try? JSONEncoder().encode(o) { UserDefaults.standard.set(d, forKey: "sightOpts") }
         }
@@ -59,7 +60,8 @@ final class AppModel: ObservableObject {
     static let actsBooks = ["about", "together", "over", "chapters", "bookmarks", "download"]
     static let actsVideo = ["about", "together", "over", "watched", "download", "fav", "ask_ad"]
     func listActs(_ kind: String) -> [String] {
-        (kind == "books" ? me?.listPrefs?.books : me?.listPrefs?.video) ?? (kind == "books" ? AppModel.actsBooks : AppModel.actsVideo)
+        ((kind == "books" ? me?.listPrefs?.books : me?.listPrefs?.video) ?? (kind == "books" ? AppModel.actsBooks : AppModel.actsVideo))
+            .filter { !(OnlySound.on && $0 == "ask_ad") }
     }
     func opensAbout(_ kind: String) -> Bool { (kind == "books" ? me?.listPrefs?.booksOpen : me?.listPrefs?.videoOpen) == "about" }
     func saveListPrefs(_ form: [String: String], said: String) {
@@ -165,7 +167,7 @@ final class AppModel: ObservableObject {
     /// The video plays on this phone: full vision, or low vision with the video on (as the PC decides: someone who
     /// only listens sees the video once they chose low or full vision themselves).
     var videoOK: Bool {
-        (sight == "full" || (sight == "low" && opts.video != false)) && (me?.role != "listen" || me?.sightChosen == true)
+        me?.audioOnly != true && (sight == "full" || (sight == "low" && opts.video != false)) && (me?.role != "listen" || me?.sightChosen == true)
     }
 
     func sightSave(_ form: [String: String], said: String) {

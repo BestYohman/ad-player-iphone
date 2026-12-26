@@ -170,14 +170,14 @@ struct WatchHome: View {
                 InvitesSection(together: model.together).padding(.horizontal)
                 PartnerAsksSection(together: model.together).padding(.horizontal)
                 if let hero = (rows["continue"] ?? []).first {
-                    Hero(card: hero, look: look, head: "CONTINUE WATCHING")
+                    Hero(card: hero, look: look, head: OnlySound.words("CONTINUE WATCHING"))
                 } else if let hero = (rows["recent"] ?? []).first {
                     Hero(card: hero, look: look, head: "NEW WITH AUDIO DESCRIPTION")
                 }
                 ForEach(ROWS, id: \.0) { r in
-                    if let list = rows[r.0], !list.isEmpty {
+                    if let list = rows[r.0], !list.isEmpty, !(OnlySound.on && r.0 == "recent") {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(r.1).font(.title2.bold()).padding(.horizontal).accessibilityAddTraits(.isHeader)
+                            Text(OnlySound.words(r.1)).font(.title2.bold()).padding(.horizontal).accessibilityAddTraits(.isHeader)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(alignment: .top, spacing: 12) {
                                     ForEach(list) { c in
@@ -265,7 +265,7 @@ struct PosterCard: View {
                 } else {
                     look.card.overlay(Text(card.label).bold().multilineTextAlignment(.center).padding(8))
                 }
-                if card.hasAD == true && card.type != "Book" {
+                if card.hasAD == true && card.type != "Book" && !OnlySound.on {
                     Text("AD").font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 2)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.75))).foregroundStyle(.white).padding(6)
                 }
@@ -285,7 +285,7 @@ struct PosterCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.isNewEps ? "\(card.label), \(card.newEps)" :
-            card.label + (card.hasAD == true ? ", audio description" : "") + ((card.resume ?? "").isEmpty ? "" : ", resumes at \(card.resume!)"))
+            card.label + (card.hasAD == true && !OnlySound.on ? ", audio description" : "") + ((card.resume ?? "").isEmpty ? "" : ", resumes at \(card.resume!)"))
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -426,7 +426,7 @@ struct DetailPage: View {
     private var isAsked: Bool { askedNow ?? (item?.requested ?? false) }
 
     private func toggleFav(_ it: Item) { let on = !isFav; Task { if let m = await model.setFavorite(it, on: on) { favNow = on; model.say(m) } } }
-    private func togglePlayed(_ it: Item) { let on = !isPlayed; Task { if let m = await model.setPlayed(it, on: on) { playedNow = on; model.say(m) } } }
+    private func togglePlayed(_ it: Item) { let on = !isPlayed; Task { if let m = await model.setPlayed(it, on: on) { playedNow = on; model.say(OnlySound.words(m, it.audioOnly)) } } }
     private func ask(_ it: Item) { Task { if let m = await model.requestAD(it) { askedNow = true; model.say(m) } } }
     /// Once it's on its way: says how it's going. Otherwise asks first (this app keeps the sound only).
     private func download(_ it: Item) {
@@ -459,8 +459,8 @@ struct DetailPage: View {
                         Button("Download the sound") { offline.download(it) }
                         Button("Cancel", role: .cancel) { }
                     } message: { Text("This keeps the sound on this iPhone, to play with no connection. It doesn't keep the picture.") }
-                Button { togglePlayed(it) } label: { ActIcon(symbol: isPlayed ? "checkmark.circle.fill" : "checkmark.circle", word: "Watched", on: isPlayed, look: look) }
-                    .accessibilityLabel(isPlayed ? "Mark as not watched" : "Mark as watched")
+                Button { togglePlayed(it) } label: { ActIcon(symbol: isPlayed ? "checkmark.circle.fill" : "checkmark.circle", word: OnlySound.words("Watched", it.audioOnly), on: isPlayed, look: look) }
+                    .accessibilityLabel(OnlySound.words(isPlayed ? "Mark as not watched" : "Mark as watched", it.audioOnly))
             }
             if let pk = partnerKey {
                 NavigationLink { PartnerView(kind: pk.0, key: pk.1, title: pk.2) } label: {
@@ -493,7 +493,7 @@ struct DetailPage: View {
             if it.canResume { BigButton("Start over", look: look) { playItem(it, resume: false) } }
         }
         if it.type == "Movie" || it.type == "Series" { BigButton(isFav ? "Remove from favorites" : "Add to favorites", look: look) { toggleFav(it) } }
-        if vid { BigButton(isPlayed ? "Mark as not watched" : "Mark as watched", look: look) { togglePlayed(it) } }
+        if vid { BigButton(OnlySound.words(isPlayed ? "Mark as not watched" : "Mark as watched", it.audioOnly), look: look) { togglePlayed(it) } }
         if it.hasAD == false { BigButton(isAsked ? "Asked for audio description" : "Ask for audio description", look: look) { ask(it) } }
         // play together partners: the show's (an episode's is its show's) or the film's
         if let pk = partnerKey {
@@ -585,7 +585,7 @@ struct DetailPage: View {
 
     /// The video on this phone when she watches here; otherwise what she chose under Play on (a TV, or just the audio).
     private func playItem(_ it: Item, resume: Bool) {
-        if model.isPhone && model.videoOK && model.preferVideo { model.video.start(it, resume: resume) }
+        if model.isPhone && model.videoOK && model.preferVideo && it.audioOnly != true { model.video.start(it, resume: resume) }
         else { model.play(it, resume: resume) }
     }
 
@@ -678,7 +678,7 @@ struct YouPage: View {
                     Picker("Screen", selection: Binding(get: { model.opts.screen ?? "dark" }, set: { model.sightSave(["screen": $0], said: "Screen: \($0).") })) {
                         Text("Dark").tag("dark"); Text("Light").tag("light"); Text("Yellow on black").tag("yellow")
                     }
-                    if model.me?.role != "listen" {
+                    if model.me?.role != "listen" && !OnlySound.on {
                         Toggle("Show the video when playing", isOn: Binding(get: { model.opts.video != false }, set: { model.sightSave(["video": $0 ? "1" : "0"], said: "Video: \($0 ? "on" : "off").") }))
                     }
                     Toggle("Turn off moving animations", isOn: Binding(get: { model.opts.still != false }, set: { model.sightSave(["still": $0 ? "1" : "0"], said: "Animations: \($0 ? "off" : "on").") }))
@@ -696,13 +696,15 @@ struct YouPage: View {
                 Button("Refresh the TV list") { Task { await model.refreshDevices(announce: true) } }
             } header: { Heading("Play on") }
             Section {
-                NavigationLink("Sound") { SoundSettingsView() }
-                NavigationLink("Video quality") { QualitySettingsView() }
+                if !OnlySound.on {
+                    NavigationLink("Sound") { SoundSettingsView() }
+                    NavigationLink("Video quality") { QualitySettingsView() }
+                }
                 NavigationLink("Audio quality away from home") { AudioQualitySettingsView() }
-                IntroToggle()
+                if !OnlySound.on { IntroToggle() }
                 NavigationLink("Who can control playing together") { TgAllowView() }
-            } header: { Heading("Audio description and video") } footer: {
-                Text((model.startAd ? "Start with audio description" : "Start with the usual sound track") + (model.soundLang.isEmpty ? "" : ", in \(model.soundLangName)") + ".")
+            } header: { Heading(OnlySound.on ? "Playing" : "Audio description and video") } footer: {
+                if !OnlySound.on { Text((model.startAd ? "Start with audio description" : "Start with the usual sound track") + (model.soundLang.isEmpty ? "" : ", in \(model.soundLangName)") + ".") }
             }
             Section {
                 NavigationLink("History") { HistoryView() }

@@ -3,6 +3,11 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.44.0 - 2026-12-26
+- With a server that has no videos, only sound to listen to (AD Player Server 0.5.2): the lists and buttons about videos and what has no audio description are gone - Shows without description, Requests, Video quality, Skip openings. It says finished and listening instead of watched and watching.
+- A title that is only sound plays as sound, whatever Play on is set to on this phone.
+- An mp3 is kept on the phone while it plays, like other sound, for when the connection is weak.
+
 ## 1.43.0 - 2026-12-25
 - Admin, Add my own AD: send a described file you have for a movie or a TV episode - a sound file, a zip, or a whole described video - from the Files app. You check what it's for, then it is added like any other AD. Also on a movie's and a season's page in Admin, Library. Needs the PC at 2.98.0.
 

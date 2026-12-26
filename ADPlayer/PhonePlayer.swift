@@ -19,6 +19,8 @@ final class PhonePlayer: ObservableObject {
     @Published private(set) var duration: Double = 0
     @Published private(set) var hasNext = false
     @Published private(set) var hasAD = true
+    /// Only sound, no video: nothing to say about its description
+    private var onlySound: Bool { OnlySound.on || startedItem?.audioOnly == true }
     @Published private(set) var reconnecting = false
 
     var api: @MainActor () -> API? = { nil }
@@ -160,7 +162,7 @@ final class PhonePlayer: ObservableObject {
             do {
                 var soundtrack = startAny
                 func prepare() async throws -> ListenJob {
-                    var form = ["item": item.id, "fmt": "hls", "any": soundtrack]
+                    var form = ["item": item.id, "fmt": "hls", "any": soundtrack, "whole": "1"]
                     if !abr.isEmpty { form["abr"] = abr }
                     // playing together: made on the go from where everyone is - not the whole video first
                     if let at = startAt { form["live"] = "1"; form["from"] = String(format: "%.1f", at) }
@@ -296,7 +298,7 @@ final class PhonePlayer: ObservableObject {
                 self.updateNowPlaying()
                 if announce {
                     let from = start > 0 ? " from \(Speak.position(start))" : ""
-                    self.say("Playing \(self.title) on this phone\(from)" + (self.hasAD ? ", with audio description." : ", without description."))
+                    self.say("Playing \(self.title) on this phone\(from)" + (self.onlySound ? "." : self.hasAD ? ", with audio description." : ", without description."))
                 }
             }
         }
@@ -418,7 +420,7 @@ final class PhonePlayer: ObservableObject {
                     let job = try await api.get("api/play/listen/job/\(id)", as: ListenJob.self)
                     if job.state == "failed" { return }
                     if let full = job.fullURL, let url = api.media(full),
-                       let file = await Downloads.get(url, name: "\(id).m4a") {
+                       let file = await Downloads.get(url, name: "\(id)." + (["mp3", "flac", "wav"].contains(url.pathExtension) ? url.pathExtension : "m4a")) {
                         guard self.active, self.jobID == id else { return }
                         self.useLocal(file)
                         return
@@ -429,7 +431,7 @@ final class PhonePlayer: ObservableObject {
                     // the PC doesn't know this one any more (it was restarted): asked for once more, else left
                     guard !askedAgain, message.contains("isn't being prepared") else { return }
                     askedAgain = true
-                    guard let job = try? await api.post("api/play/listen/prepare", ["item": item, "fmt": "hls", "any": soundtrack],
+                    guard let job = try? await api.post("api/play/listen/prepare", ["item": item, "fmt": "hls", "any": soundtrack, "whole": "1"],
                                                         as: ListenJob.self),
                           self.active, self.jobID == id else { return }
                     id = job.id

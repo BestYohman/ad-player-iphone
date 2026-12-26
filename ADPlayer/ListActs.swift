@@ -154,7 +154,7 @@ struct ListsSettingsView: View {
                 Text("What a book, show or movie in a list has - its actions when swiping up or down with VoiceOver, and the buttons under it - and what choosing it does.")
             }
             group("books", "Books", ListsSettingsView.books)
-            group("video", "Shows and movies", ListsSettingsView.video)
+            group("video", "Shows and movies", ListsSettingsView.video.filter { !(OnlySound.on && $0.0 == "ask_ad") }.map { ($0.0, OnlySound.words($0.1)) })
         }
         .navigationTitle("Titles in lists")
     }
@@ -244,8 +244,8 @@ struct VideoAboutView: View {
         if !s("rating").isEmpty { meta.append("rated " + s("rating")) }
         if !s("genres").isEmpty { meta.append(s("genres")) }
         if !meta.isEmpty { out.append(meta.joined(separator: ". ") + ".") }
-        if loaded { out.append(item?.hasAD == false ? "No audio description." : "With audio description.") }
-        if playedNow ?? (item?.played ?? false) { out.append("Watched.") } else if let r = item?.resume, !r.isEmpty { out.append("Resumes at \(r).") }
+        if loaded && item?.audioOnly != true { out.append(item?.hasAD == false ? "No audio description." : "With audio description.") }
+        if playedNow ?? (item?.played ?? false) { out.append(OnlySound.words("Watched.", item?.audioOnly)) } else if let r = item?.resume, !r.isEmpty { out.append("Resumes at \(r).") }
         if !s("tagline").isEmpty { out.append(s("tagline")) }
         if !s("overview").isEmpty { out.append(s("overview")) }
         let cast = ((info["people"] as? [[String: Any]]) ?? []).prefix(8).compactMap { $0["name"] as? String }.filter { !$0.isEmpty }
@@ -261,7 +261,7 @@ struct VideoAboutView: View {
             Button("Play together") { dismiss(); model.play(it, resume: it.canResume, together: true) }
             if it.canResume { Button("Start over") { dismiss(); model.play(it, resume: false) } }
             let pl = playedNow ?? (it.played ?? false)
-            Button(pl ? "Mark as not watched" : "Mark as watched") {
+            Button(OnlySound.words(pl ? "Mark as not watched" : "Mark as watched", item?.audioOnly)) {
                 Task { if let m = await model.setPlayed(it, on: !pl) { playedNow = !pl; model.announce(m) } }
             }
             Button(DownloadButton.text(offline, offline.find(it.id, "audio"))) {

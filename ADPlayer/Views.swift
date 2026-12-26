@@ -139,10 +139,12 @@ struct SetupView: View {
                     }
                     Section {
                         NavigationLink("Titles in lists") { ListsSettingsView() }
-                        NavigationLink("Sound") { SoundSettingsView() }
-                        NavigationLink("Video quality") { QualitySettingsView() }
+                        if !OnlySound.on {
+                            NavigationLink("Sound") { SoundSettingsView() }
+                            NavigationLink("Video quality") { QualitySettingsView() }
+                        }
                         NavigationLink("Audio quality away from home") { AudioQualitySettingsView() }
-                        IntroToggle()
+                        if !OnlySound.on { IntroToggle() }
                         NavigationLink("Who can control playing together") { TgAllowView() }
                     } footer: {
                         Text("Titles in lists: what a book, show or movie in a list has when swiping up or down, and whether choosing it starts it or opens its About page. Sound: whether shows and movies start with audio description, and in which language.")
@@ -380,13 +382,15 @@ struct HomeView: View {
                             .onSubmit { search() }
                         Button("Search") { search() }
                             .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
-                        NavigationLink(movies ? "Movies with description" : "Shows with description") {
-                            ItemListView(kind: shown, parent: nil, title: movies ? "Movies with description" : "Shows with description")
+                        let every = OnlySound.on ? (movies ? "All movies" : "All shows") : (movies ? "Movies with description" : "Shows with description")
+                        NavigationLink(every) {
+                            ItemListView(kind: shown, parent: nil, title: every)
                         }
                         NavigationLink("Favorites") {
                             ItemListView(kind: "favorites_\(shown)", parent: nil, title: movies ? "Favorite movies" : "Favorite shows",
                                          empty: "No favorites yet. Use Add to favorites on a show or movie.")
                         }
+                        if !OnlySound.on {
                         NavigationLink(movies ? "Movies without description" : "Shows without description") {
                             ItemListView(kind: "noad_\(shown)", parent: nil,
                                          title: movies ? "Movies without description" : "Shows without description")
@@ -394,6 +398,7 @@ struct HomeView: View {
                         NavigationLink("Requests for audio description") {
                             ItemListView(kind: "requests", parent: nil, title: "Requests for audio description",
                                          empty: "Nothing asked for yet. Shows and movies without description have an Ask for audio description button.")
+                        }
                         }
                     } header: {
                         Heading(movies ? "Movies" : "Shows")
@@ -580,11 +585,11 @@ struct ItemRow: View {
 
     private var isPlayed: Bool { playedNow ?? (item.played ?? false) }
     private var canWatch: Bool { item.type == "Episode" || item.type == "Movie" || item.type == "Season" }
-    private var watchName: String { isPlayed ? "Mark as not watched" : "Mark as watched" }
+    private var watchName: String { OnlySound.words(isPlayed ? "Mark as not watched" : "Mark as watched", item.audioOnly) }
 
     private func toggleWatched() {
         let on = !isPlayed
-        Task { if let m = await model.setPlayed(item, on: on) { playedNow = on; model.announce(m) } }
+        Task { if let m = await model.setPlayed(item, on: on) { playedNow = on; model.announce(OnlySound.words(m, item.audioOnly)) } }
     }
 
     private var fav: Bool { favorite ?? (item.favorite ?? false) }
@@ -653,7 +658,7 @@ struct ItemRow: View {
             }
         case "Season":
             VStack(alignment: .leading, spacing: 6) {
-                NavigationLink(item.spoken + (playedNow == true && item.played != true ? ", watched" : "")) {
+                NavigationLink(item.spoken + (playedNow == true && item.played != true ? OnlySound.words(", watched", item.audioOnly) : "")) {
                     ItemListView(kind: "episodes", parent: item.id, title: item.label)
                 }
                 .rowActs(acts)
@@ -670,7 +675,7 @@ struct ItemRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(rowLabel + (playedNow == nil ? "" : (isPlayed ? ", watched" : ", not watched")))
+                .accessibilityLabel(rowLabel + (playedNow == nil ? "" : OnlySound.words(isPlayed ? ", watched" : ", not watched", item.audioOnly)))
                 .accessibilityHint(isVideo && model.opensAbout("video") ? "Opens what it's about." : item.canResume ? "Plays from where you left off." : "Plays it.")
                 .accessibilityFocused($voHere)
                 .task { if focusMe { try? await Task.sleep(nanoseconds: 600_000_000); voHere = true } }
@@ -819,7 +824,7 @@ struct SortFilterView: View {
                     }
                 }
                 Section {
-                    Picker("Watched", selection: $view.state) {
+                    Picker(OnlySound.words("Watched"), selection: $view.state) {
                         ForEach(ListView.states, id: \.0) { s in Text(s.1).tag(s.0) }
                     }
                     if !kind.hasPrefix("favorites") {
@@ -940,13 +945,13 @@ struct SearchView: View {
             }
             // (filters: only with audio description - on each time the app opens - what to look for, not watched, genre)
             Section {
-                Toggle("Only with audio description", isOn: $f.ad)
+                if !OnlySound.on { Toggle("Only with audio description", isOn: $f.ad) }
                 if kind == "search" {
                     Picker("Look for", selection: $f.type) {
                         Text("Shows, movies and episodes").tag(""); Text("Shows").tag("shows"); Text("Movies").tag("movies"); Text("Episodes").tag("episodes")
                     }
                 }
-                Picker("Watched", selection: $f.state) { Text("Any").tag(""); Text("Not watched").tag("unplayed") }
+                Picker(OnlySound.words("Watched"), selection: $f.state) { Text("Any").tag(""); Text(OnlySound.words("Not watched")).tag("unplayed") }
                 Picker("Genre", selection: $f.genre) {
                     Text("Any").tag("")
                     ForEach(Array(Set(genres + (f.genre.isEmpty ? [] : [f.genre]))).sorted(), id: \.self) { Text($0).tag($0) }
