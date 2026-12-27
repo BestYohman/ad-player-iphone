@@ -3,6 +3,10 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.45.0 - 2026-12-27
+- Fixed: a phone left paused could take a book, movie or episode back to its old place after you had gone on with it on another device.
+- Play, after it has been paused for a while, looks for a newer place first and carries on from there. Needs the PC at 2.98.3.
+
 ## 1.44.0 - 2026-12-26
 - With a server that has no videos, only sound to listen to (AD Player Server 0.5.2): the lists and buttons about videos and what has no audio description are gone - Shows without description, Requests, Video quality, Skip openings. It says finished and listening instead of watched and watching.
 - A title that is only sound plays as sound, whatever Play on is set to on this phone.

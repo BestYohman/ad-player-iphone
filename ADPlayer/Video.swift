@@ -139,12 +139,18 @@ final class VideoModel: ObservableObject {
     private var failObs: NSObjectProtocol?
     /// Counts starts and stops: a start that's still asking the PC when another start or Stop comes is dropped.
     private var gen = 0
+    private let still = StandStill()
 
     init() {
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible     // the description goes on with the screen locked
         statusObs = player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
             let paused = p.timeControlStatus == .paused
-            Task { @MainActor in if self?.active == true && self?.paused != paused { self?.paused = paused } }
+            Task { @MainActor in
+                guard let s = self, s.active else { return }
+                if s.paused != paused { s.paused = paused }
+                if p.timeControlStatus == .playing { s.goOn() }
+                else if p.timeControlStatus == .paused, let id = s.item?.id { _ = s.still.ago(id, p.currentTime().seconds, paused: true) }
+            }
         }
     }
 
@@ -232,10 +238,23 @@ final class VideoModel: ObservableObject {
         guard let api = model?.api, let it = item else { return }
         let pos = player.currentTime().seconds
         guard pos.isFinite else { return }
-        Task {
-            _ = try? await api.post("api/play/listen/save", ["item": it.id, "pos": String(format: "%.1f", pos), "finished": finished ? "1" : "0",
-                                                             "at": String(format: "%.0f", Date().timeIntervalSince1970)], as: MessageResponse.self)
-        }
+        // (left paused where it is: the place is from when it stopped there - another device may have gone on since)
+        let ago = finished ? nil : still.ago(it.id, pos, paused: model?.together.active != true && player.timeControlStatus == .paused)
+        let form = ["item": it.id, "pos": String(format: "%.1f", pos), "finished": finished ? "1" : "0", "ago": ago ?? "0",
+                    "at": String(format: "%.0f", Date().timeIntervalSince1970 - (Double(ago ?? "") ?? 0))]
+        Task { _ = try? await api.post("api/play/listen/save", form, as: MessageResponse.self) }
+    }
+
+    /// Playing again: from a newer place, when it was gone on with on another device while it was left paused here.
+    private func goOn() {
+        guard let it = item, model?.together.active != true else { return }
+        still.newer(model?.api, book: false, item: it.id, from: player.currentTime().seconds,
+                    here: { [weak self] in
+                        guard let s = self, s.active, s.item?.id == it.id, s.player.timeControlStatus != .paused else { return nil }
+                        return s.player.currentTime().seconds },
+                    go: { [weak self] t in
+                        self?.player.seek(to: CMTime(seconds: t, preferredTimescale: 600))
+                        self?.model?.say("Carrying on from \(Speak.position(t)), where it was left on another device.") })
     }
 
     private func saveLoop() {

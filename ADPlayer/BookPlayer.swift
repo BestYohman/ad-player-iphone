@@ -65,6 +65,7 @@ final class BookPlayer: ObservableObject {
     private var retryTask: Task<Void, Never>?
     private var retries = 0
     private var together = false
+    private let still = StandStill()
     private var pieces = false                // the book comes as pieces fetched onto the phone (newer PC)
     private var offline: Offline.Saved?       // downloaded: every piece is already on the phone
     private var away = false                  // the PC says this phone is away from home (audio quality applies)
@@ -599,6 +600,16 @@ final class BookPlayer: ObservableObject {
         if paused && !was && Date().timeIntervalSince(lastSave) > 1 && !(duration > 0 && currentTime() > duration - 3) {
             save(finished: false)
         }
+        if status != .paused && was && active && !preparing && !together {
+            let id = bookID
+            still.newer(api(), book: true, item: id, from: currentTime(),
+                        here: { [weak self] in
+                            guard let s = self, s.active, !s.preparing, s.bookID == id, !s.together, !s.paused else { return nil }
+                            return s.currentTime() },
+                        go: { [weak self] t in
+                            self?.seek(to: t)
+                            self?.say("Carrying on from \(Speak.position(t)), where it was left on another device.") })
+        }
         updateNowPlaying()
     }
 
@@ -799,8 +810,9 @@ final class BookPlayer: ObservableObject {
         guard let api = api(), active, !preparing, !bookID.isEmpty else { return }
         let t = finished ? duration : currentTime()
         lastSave = Date()
-        let form = ["item": bookID, "pos": String(format: "%.1f", t), "duration": String(format: "%.1f", duration),
+        var form = ["item": bookID, "pos": String(format: "%.1f", t), "duration": String(format: "%.1f", duration),
                     "finished": finished ? "1" : "0"]
+        if !finished, let a = still.ago(bookID, t, paused: !together && !(switching ? wantPlay : (player?.rate ?? 0) != 0)) { form["ago"] = a }
         Offline.shared.notePos(bookID, finished ? 0 : t)
         let nowT = Date().timeIntervalSince1970
         var listened: [String: Any]? = nil

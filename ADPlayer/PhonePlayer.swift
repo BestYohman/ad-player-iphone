@@ -53,6 +53,7 @@ final class PhonePlayer: ObservableObject {
     private var didStart = false
     private var retries = 0
     private(set) var together = false
+    private let still = StandStill()
     private var pendingStart: Double = 0
     private var anyAudio = "0"                        // "1": the soundtrack when there's no audio description
     private var lastPlaying = Date.distantPast
@@ -333,6 +334,15 @@ final class PhonePlayer: ObservableObject {
             && !(duration > 0 && currentTime() > duration - 3) {
             save(finished: false)
         }
+        if !paused && was && didStart && !together, let id = itemID {
+            still.newer(api(), book: false, item: id, from: currentTime(),
+                        here: { [weak self] in
+                            guard let s = self, s.itemID == id, s.didStart, !s.together, s.player?.timeControlStatus != .paused else { return nil }
+                            return s.currentTime() },
+                        go: { [weak self] t in
+                            self?.seek(to: t, quiet: true)
+                            self?.say("Carrying on from \(Speak.position(t)), where it was left on another device.") })
+        }
         // playing again: the place goes to the PC straight away (so Emby shows it playing, not still paused)
         if !paused && was && didStart && player != nil && Date().timeIntervalSince(lastSave) > 2 {
             save(finished: false)
@@ -607,6 +617,7 @@ final class PhonePlayer: ObservableObject {
         lastSave = Date()
         var form = ["item": id, "pos": String(format: "%.1f", t)]
         if finished { form["finished"] = "1" }
+        else if let a = still.ago(id, t, paused: !together && player?.timeControlStatus == .paused) { form["ago"] = a }
         Offline.shared.notePos(id, finished ? 0 : t)
         Places.send(api, "api/play/listen/save", form)
         if finished { LastPlay.clear(id) } else {
@@ -760,7 +771,8 @@ enum Places {
 
     static func send(_ api: API, _ path: String, _ form0: [String: String], listened: [String: Any]? = nil) {
         var form = form0
-        form["at"] = String(format: "%.1f", Date().timeIntervalSince1970)
+        // (left paused where it is: the place is from when it stopped there - another device may have gone on since)
+        form["at"] = String(format: "%.1f", Date().timeIntervalSince1970 - (Double(form["ago"] ?? "") ?? 0))
         let item = form["item"] ?? ""
         // kept on the phone straight away (the app may be closed before the PC answers); let go once the PC has it
         var p = UserDefaults.standard.dictionary(forKey: key) as? [String: [String: String]] ?? [:]
@@ -805,6 +817,37 @@ enum Places {
             UserDefaults.standard.set(now, forKey: key)
         }
         await OfflineListens.flush(api)
+    }
+}
+
+/// Something left paused here, and perhaps gone on with on another device (the TV, last night): the place saved here is
+/// as old as the pause, and Play goes on from the newer place.
+@MainActor
+final class StandStill {
+    private struct Now: Decodable { let pos: Double?; let ago: Double?; let finished: Bool?; let error: String? }
+    private var id = "", place = 0.0, since = Date()
+
+    /// Paused at this place: for how long already, for the save ("ago", when that's more than a minute).
+    func ago(_ item: String, _ pos: Double, paused: Bool) -> String? {
+        guard paused else { return nil }
+        if item != id || abs(pos - place) > 3 { id = item; place = pos; since = Date(); return nil }
+        let s = Date().timeIntervalSince(since)
+        return s > 60 ? String(format: "%.0f", s) : nil
+    }
+
+    /// Playing again from here, after a while: a newer place from another device, if there is one. `here`: the place now,
+    /// nil when it's something else by then.
+    func newer(_ api: API?, book: Bool, item: String, from: Double, here: @escaping @MainActor () -> Double?, go: @escaping @MainActor (Double) -> Void) {
+        let gone = Date().timeIntervalSince(since)
+        let stood = item == id && abs(from - place) <= 5
+        id = ""
+        guard stood, gone >= 60, let api = api, !item.isEmpty else { return }
+        Task { @MainActor in
+            guard let d = try? await api.get("api/play/place", ["kind": book ? "book" : "video", "id": item], as: Now.self), d.error == nil,
+                  let pos = d.pos, let ago = d.ago, d.finished != true, let now = here() else { return }
+            guard pos > 30, ago < gone - 5, abs(pos - from) >= 30, abs(now - from) <= 20 else { return }
+            go(max(0, pos - 2))
+        }
     }
 }
 
