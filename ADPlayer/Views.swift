@@ -144,7 +144,7 @@ struct SetupView: View {
                             NavigationLink("Video quality") { QualitySettingsView() }
                         }
                         NavigationLink("Audio quality away from home") { AudioQualitySettingsView() }
-                        if !OnlySound.on { IntroToggle() }
+                        IntroToggle()
                         NavigationLink("Who can control playing together") { TgAllowView() }
                     } footer: {
                         Text("Titles in lists: what a book, show or movie in a list has when swiping up or down, and whether choosing it starts it or opens its About page. Sound: whether shows and movies start with audio description, and in which language.")

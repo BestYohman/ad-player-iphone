@@ -1,7 +1,7 @@
 import SwiftUI
 import AVFoundation
 
-/// Skip intro: where a show's opening theme is comes from the PC (Emby finds it), for what plays on this iPhone, alone or
+/// Skip intro: where a show's opening theme is comes from the PC, for what plays on this iPhone, alone or
 /// together. Together it skips for everyone, so only someone who controls it gets the button.
 @MainActor final class Intro: ObservableObject {
     /// The opening is playing, and this iPhone may skip it.

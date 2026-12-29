@@ -701,7 +701,7 @@ struct YouPage: View {
                     NavigationLink("Video quality") { QualitySettingsView() }
                 }
                 NavigationLink("Audio quality away from home") { AudioQualitySettingsView() }
-                if !OnlySound.on { IntroToggle() }
+                IntroToggle()
                 NavigationLink("Who can control playing together") { TgAllowView() }
             } header: { Heading(OnlySound.on ? "Playing" : "Audio description and video") } footer: {
                 if !OnlySound.on { Text((model.startAd ? "Start with audio description" : "Start with the usual sound track") + (model.soundLang.isEmpty ? "" : ", in \(model.soundLangName)") + ".") }
