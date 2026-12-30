@@ -24,7 +24,8 @@ env:
 
 jobs:
   upload:
-    runs-on: macos-15
+    # (an Intel Mac: the Apple-chip ones were all taken for a whole day at the end of December 2026)
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
