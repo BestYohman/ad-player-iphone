@@ -210,6 +210,11 @@ struct VideoAboutView: View {
             }
             if let it = item {
                 Section { buttons(it) }
+                // which sound track and subtitles it will play with (just the sound here: no subtitles)
+                if it.type == "Movie" || it.type == "Episode", it.audioOnly != true, let t = info["tracks"] as? [String: Any],
+                   let td = try? JSONSerialization.data(withJSONObject: t), let l = try? JSONDecoder().decode(TrackList.self, from: td) {
+                    Section { TrackMenus(video: model.video, id: id, list: l, subtitles: !model.isPhone) } header: { Heading(model.isPhone ? "Audio" : "Audio and subtitles") }
+                }
                 // choosing someone lists everything they're in
                 let cast = Array(CastPerson.list(info).prefix(12))
                 if !cast.isEmpty {

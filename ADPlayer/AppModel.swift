@@ -916,7 +916,11 @@ final class AppModel: ObservableObject {
         let device = target
         Task {
             do {
-                let r = try await api.post("api/play/start", ["device": device, "item": item.id, "resume": resume ? "1" : "0"], as: MessageResponse.self)
+                var f = ["device": device, "item": item.id, "resume": resume ? "1" : "0"]
+                let p = TrackPick.get(item.id)                      // (the sound track and subtitles picked for it)
+                if let a = p.a { f["aidx"] = String(a) }
+                if let s = p.s { f["sidx"] = String(s) }
+                let r = try await api.post("api/play/start", f, as: MessageResponse.self)
                 self.tvStartedAt = Date()
                 self.tvMisses = 0
                 self.showPlayer = true

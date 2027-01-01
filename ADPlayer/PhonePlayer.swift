@@ -106,10 +106,21 @@ final class PhonePlayer: ObservableObject {
 
     // MARK: starting
 
+    /// The same one starts again from here (another sound track chosen for it).
+    private var hereAt: Double?
+    func restartHere() {
+        guard active, !together, let it = startedItem else { return }
+        if Offline.shared.ready(it.id, "audio") != nil { say("The download has only the sound track it was made with."); return }
+        let at = currentTime()
+        hereAt = at.isFinite && at > 0 ? at : nil
+        start(it, resume: true)
+    }
+
     /// together: the place to get ready at, without playing (the shared clock says when).
     /// retry: playing together, getting it ready again after a problem (not a new item).
     func start(_ item: Item, resume: Bool, together startAt: Double? = nil, retry: Bool = false) {
         stop(saving: true, quiet: true, notify: false)
+        let here = hereAt; hereAt = nil
         guard let api = api() else { return }
         generation += 1
         let gen = generation
@@ -167,6 +178,7 @@ final class PhonePlayer: ObservableObject {
                     if !abr.isEmpty { form["abr"] = abr }
                     // playing together: made on the go from where everyone is - not the whole video first
                     if let at = startAt { form["live"] = "1"; form["from"] = String(format: "%.1f", at) }
+                    else if let a = TrackPick.get(item.id).a { form["aidx"] = String(a) }        // (the sound track picked for it)
                     return try await api.post("api/play/listen/prepare", form, as: ListenJob.self)
                 }
                 var job = try await prepare()
@@ -182,7 +194,7 @@ final class PhonePlayer: ObservableObject {
                 }
                 // her place: one the PC hasn't had yet (no connection when it was saved) is the newest
                 let serverAt = (job.resumeTicks ?? 0) / 10_000_000
-                let resumeAt = startAt ?? (resume ? (Places.pendingPos(item.id) ?? serverAt) : 0)
+                let resumeAt = startAt ?? here ?? (resume ? (Places.pendingPos(item.id) ?? serverAt) : 0)
                 self.title = job.title ?? item.label
                 self.duration = (job.runtimeTicks ?? 0) / 10_000_000
                 self.hasNext = job.hasNext ?? self.hasNext
@@ -441,7 +453,9 @@ final class PhonePlayer: ObservableObject {
                     // the PC doesn't know this one any more (it was restarted): asked for once more, else left
                     guard !askedAgain, message.contains("isn't being prepared") else { return }
                     askedAgain = true
-                    guard let job = try? await api.post("api/play/listen/prepare", ["item": item, "fmt": "hls", "any": soundtrack, "whole": "1"],
+                    var form = ["item": item, "fmt": "hls", "any": soundtrack, "whole": "1"]
+                    if let a = TrackPick.get(item).a { form["aidx"] = String(a) }
+                    guard let job = try? await api.post("api/play/listen/prepare", form,
                                                         as: ListenJob.self),
                           self.active, self.jobID == id else { return }
                     id = job.id

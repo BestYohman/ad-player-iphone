@@ -32,6 +32,16 @@ jobs:
           U=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for r,v in sorted(d.items(), reverse=True) if "iOS" in r for x in v if x["name"].startswith("iPhone")][0])')
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
           xcrun simctl install "$U" build/Debug-iphonesimulator/ADPlayer.app
+          for S in full low none; do
+            curl -fsS -X POST -d "sight=$S" http://127.0.0.1:8080/api/play/sight
+            L=movies; [ $S = none ] && L=nv_movies
+            SIMCTL_CHILD_SHOT_ITEM=$L xcrun simctl launch --terminate-running-process "$U" com.home.adplayer -server http://127.0.0.1:8080
+            sleep 12; xcrun simctl io "$U" screenshot "shots/${S}_movies.png"
+            SIMCTL_CHILD_SHOT_ITEM=$L SIMCTL_CHILD_SHOT_LETTER=H xcrun simctl launch --terminate-running-process "$U" com.home.adplayer -server http://127.0.0.1:8080
+            sleep 12; xcrun simctl io "$U" screenshot "shots/${S}_movies_h.png"
+            SIMCTL_CHILD_SHOT_ITEM=m_magic SIMCTL_CHILD_SHOT_PLAY=1 xcrun simctl launch --terminate-running-process "$U" com.home.adplayer -server http://127.0.0.1:8080
+            sleep 14; xcrun simctl io "$U" screenshot "shots/${S}_playing.png"
+          done
           for S in full low; do
             curl -fsS -X POST -d "sight=$S" http://127.0.0.1:8080/api/play/sight
             for I in m_magic s_chase e1 m_west s_chase; do

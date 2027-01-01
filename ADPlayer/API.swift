@@ -151,7 +151,7 @@ struct API {
         return out
     }
 
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 25
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -745,9 +745,11 @@ struct Item: Decodable, Identifiable, Hashable {
     var adPct: Int? = nil
     /// Only sound, no video: that is its audio description.
     var audioOnly: Bool? = nil
+    /// The letter it's under in a list by title.
+    var az: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, type, label, length, played, resume, favorite, requested, count, text, date
+        case id, type, label, length, played, resume, favorite, requested, count, text, date, az
         case audioOnly = "audio_only"
         case resumeTicks = "resume_ticks"
         case hasAD = "has_ad"

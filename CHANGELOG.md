@@ -3,6 +3,13 @@
 Each version below is a release on GitHub (Releases, "v1.5.3" and so on). The newest is also "AD Player (latest)".
 Install with Sideloadly.
 
+## 1.47.0 - 2027-01-01
+- Letters down the left side of Movies and TV shows: press H to go to the ones starting with H (The, A and An are ignored), or slide a finger along them. VoiceOver goes on from the first title there. With the no-vision layout there's Jump to a letter at the top of the list. They show when the list is sorted by title. Needs the PC at 2.99.0.
+- A movie's or episode's page shows which audio track and subtitles it will play with, and each can be changed there - also while it's playing.
+- Subtitles: they can be turned on in the video now, from Audio and subtitles at the top. Low vision gets them in bigger letters. They show on the iPhone, not on a TV it's sent to with AirPlay.
+- Listening to just the sound of a movie or episode: its audio track can be changed in Now playing. What plays on a TV: its audio track and subtitles too.
+- The audio track and subtitles you choose for a title are kept, and used the next time it's played, sent to a TV or cast.
+
 ## 1.46.0 - 2026-12-29
 - Skip openings by themselves is in Settings with a server that is only for listening too. AD Player Server 0.9.0 finds the openings of TV shows itself.
 

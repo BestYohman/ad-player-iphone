@@ -299,19 +299,35 @@ struct PosterGrid: View {
     @State private var cards: [Card] = []
     @State private var withAD = true
     @State private var loading = true
+    @State private var az: Az?                                  // the letters down the left
+    @State private var shotLetter = ""
+    @AccessibilityFocusState private var at: String?            // (VoiceOver goes on from the title a letter went to)
 
     var body: some View {
         let look = Look.of(model)
-        ScrollView {
-            Toggle("With audio description only", isOn: $withAD).padding(.horizontal).onChange(of: withAD) { _ in Task { await load() } }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: look.low ? 170 : 110), spacing: 12)], spacing: 16) {
-                ForEach(cards) { c in
-                    NavigationLink { DetailPage(id: c.id, title: c.label) } label: { PosterCard(card: c, wide: false, look: look) }
-                        .buttonStyle(.plain)
+        let rail = az == nil ? 0 : AzRail.wide(look)
+        ScrollViewReader { proxy in
+            ScrollView {
+                Toggle("With audio description only", isOn: $withAD).padding(.trailing).padding(.leading, az == nil ? 16 : rail + 12).onChange(of: withAD) { _ in Task { await load() } }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: look.low ? 170 : 110), spacing: 12)], spacing: 16) {
+                    ForEach(cards) { c in
+                        NavigationLink { DetailPage(id: c.id, title: c.label) } label: { PosterCard(card: c, wide: false, look: look) }
+                            .buttonStyle(.plain)
+                            .accessibilityFocused($at, equals: c.id)
+                    }
+                }
+                .padding([.vertical, .trailing]).padding(.leading, az == nil ? 16 : rail + 6)
+                if loading { ProgressView() } else if cards.isEmpty { Text("Nothing here.").padding() }
+            }
+            .onChange(of: shotLetter) { c in if let az = az, !c.isEmpty { go(c, true, az, proxy) } }
+            .overlay(alignment: .topLeading) {
+                if let az = az {
+                    let busy = model.video.active || model.phone.active || model.book.active || model.together.active
+                    AzRail(az: az, look: look) { c, end in go(c, end, az, proxy) }
+                        .padding(.leading, 4).padding(.top, 4).padding(.bottom, busy ? 84 : 8)
+                        .accessibilitySortPriority(1)
                 }
             }
-            .padding()
-            if loading { ProgressView() } else if cards.isEmpty { Text("Nothing here.").padding() }
         }
         .background(look.bg.ignoresSafeArea())
         .foregroundStyle(look.fg)
@@ -324,8 +340,25 @@ struct PosterGrid: View {
         guard let api = model.api else { return }
         loading = true
         let q: [String: String?] = ["kind": kind, "sort": "title", "ad": withAD ? nil : "all"]
-        if let r = try? await api.get("api/play/list", q, as: CardsResponse.self) { cards = r.items }
+        if let r = try? await api.get("api/play/list", q, as: CardsResponse.self) { cards = r.items; az = Az(r.items.map { $0.az }) }
         loading = false
+        #if DEBUG
+        // (the test pictures: a letter pressed by itself)
+        if let c = ProcessInfo.processInfo.environment["SHOT_LETTER"] { try? await Task.sleep(nanoseconds: 2_000_000_000); shotLetter = c }
+        #endif
+    }
+
+    private func go(_ c: String, _ end: Bool, _ az: Az, _ proxy: ScrollViewProxy) {
+        guard let i = az.first[c], i < cards.count else { return }
+        let id = cards[i].id
+        proxy.scrollTo(id, anchor: .top)
+        guard end else { return }
+        model.say(az.said(c) + ".")
+        Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            proxy.scrollTo(id, anchor: .top)                    // (again once the covers there are made: the first can land a row off)
+            if UIAccessibility.isVoiceOverRunning { try? await Task.sleep(nanoseconds: 300_000_000); at = id }
+        }
     }
 }
 
@@ -347,6 +380,7 @@ struct DetailPage: View {
     @State private var askedNow: Bool?
     @State private var askDownload = false
     @State private var delGo = false
+    @State private var tracks: TrackList?
 
     var body: some View {
         let look = Look.of(model)
@@ -377,6 +411,8 @@ struct DetailPage: View {
                     .accessibilityAddTraits(.isHeader)
                     if !metaLine.isEmpty { Text(metaLine).foregroundStyle(look.sub) }
                     if let it = item { if look.low { lowButtons(it, look) } else { buttons(it, look) } }
+                    // which sound track and subtitles it will play with (while it plays: changed there at once)
+                    if let t = tracks, item?.type != "Series", item?.audioOnly != true { TrackMenus(video: model.video, id: id, list: t, look: look) }
                     if let o = info["overview"] as? String, !o.isEmpty { Text(o) }
                     if !seasons.isEmpty {
                         Text("Seasons").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -416,7 +452,13 @@ struct DetailPage: View {
         .foregroundStyle(look.fg)
         .navigationTitle("")          // the names are on the page itself (not again at the top)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load(); await loadPartners() }       // (again when coming back from the partners' page)
+        .task {
+            await load(); await loadPartners()               // (again when coming back from the partners' page)
+            #if DEBUG
+            // (the test pictures: it plays by itself, with subtitles)
+            if ProcessInfo.processInfo.environment["SHOT_PLAY"] == "1", let it = item, !model.video.active { TrackPick.set(it.id, a: 1, s: 3); model.video.start(it, resume: false); model.video.shown = true }
+            #endif
+        }
     }
 
     // MARK: the buttons
@@ -594,6 +636,7 @@ struct DetailPage: View {
         if let d = try? await api.raw("api/play/info", ["id": id]) {
             info = (try? JSONSerialization.jsonObject(with: d) as? [String: Any]) ?? [:]
             item = try? JSONDecoder().decode(Item.self, from: d)
+            if let t = info["tracks"] as? [String: Any], let td = try? JSONSerialization.data(withJSONObject: t) { tracks = try? JSONDecoder().decode(TrackList.self, from: td) }
             if let ss = info["seasons"], let sd = try? JSONSerialization.data(withJSONObject: ss) {
                 seasons = (try? JSONDecoder().decode([Item].self, from: sd)) ?? []
             }
@@ -742,7 +785,7 @@ struct RoutePicker: UIViewRepresentable {
 struct VideoScreen: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var video: VideoModel
-    @State private var tracks: [TrackList.Track] = []
+    @State private var tracks: TrackList?
 
     var body: some View {
         VStack(spacing: 0) {                       // (the buttons above the picture: AVKit's own stay free)
@@ -754,13 +797,23 @@ struct VideoScreen: View {
                     .accessibilityLabel("Close the player - it keeps playing")
                     Text(video.title).font(.headline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     Menu {
-                        ForEach(tracks, id: \.self) { t in
-                            Button((t.index == video.aidx ? "✓ " : "") + t.label) { if let i = t.index { video.switchAudio(i) } }
-                        }
+                        if let t = tracks {
+                            Picker("Audio", selection: Binding(get: { video.aidx ?? t.start ?? -1 }, set: { video.pick(audio: $0, of: t) })) {
+                                ForEach(t.audio, id: \.self) { Text($0.label).tag($0.index ?? -1) }
+                            }
+                            .pickerStyle(.menu)
+                            if let subs = t.subs, !subs.isEmpty {
+                                Picker("Subtitles", selection: Binding(get: { video.sidx }, set: { video.pick(subs: $0, of: t) })) {
+                                    Text("Off").tag(-1)
+                                    ForEach(subs, id: \.self) { Text($0.label).tag($0.index ?? -1) }
+                                }
+                                .pickerStyle(.menu)
+                            } else { Text("No subtitles in this file") }
+                        } else { Text("Loading…") }
                     } label: {
                         Image(systemName: "captions.bubble").font(.title2).frame(width: 48, height: 48)
                     }
-                    .accessibilityLabel("Sound track")
+                    .accessibilityLabel("Audio and subtitles")
                     Button { video.stats.toggle(); model.say(video.stats ? "Stats for nerds on." : "Stats off.") } label: {
                         Image(systemName: "chart.bar").font(.title2).frame(width: 48, height: 48)
                     }
@@ -776,7 +829,7 @@ struct VideoScreen: View {
                 .padding(.horizontal, 8)
             }
             ZStack(alignment: .topLeading) {
-                VideoPlayer(player: video.player).ignoresSafeArea(edges: .bottom)
+                VideoPlayer(player: video.player) { SubtitleLine(video: video, low: model.sight == "low") }.ignoresSafeArea(edges: .bottom)
                 if video.stats { StatsPanel(video: video).padding(8) }
                 // (above the video's own buttons, so both can be pressed)
                 IntroButton(intro: model.intro, big: model.sight == "low")
@@ -787,7 +840,7 @@ struct VideoScreen: View {
         .background(Color.black.ignoresSafeArea())
         .task(id: video.item?.id) {
             guard let api = model.api, let it = video.item else { return }
-            tracks = (try? await api.get("api/play/tracks", ["id": it.id], as: TrackList.self).audio) ?? []
+            tracks = try? await api.get("api/play/tracks", ["id": it.id], as: TrackList.self)
         }
         .accessibilityAction(.escape) { video.shown = false }
         .accessibilityAction(.magicTap) { video.playPause() }

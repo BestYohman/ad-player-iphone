@@ -17,7 +17,12 @@ struct RootView: View {
     var body: some View {
         Group {
             if let s = shot, model.api != nil {
-                NavigationStack { DetailPage(id: s, title: "") }
+                NavigationStack {
+                    if s == "movies" { PosterGrid(kind: "movies", title: "Movies") }
+                    else if s == "nv_movies" { ItemListView(kind: "movies", parent: nil, title: "Movies with audio description") }
+                    else { DetailPage(id: s, title: "") }
+                }
+                .fullScreenCover(isPresented: Binding(get: { model.video.shown }, set: { model.video.shown = $0 })) { VideoScreen(video: model.video).environmentObject(model) }
             } else if model.api == nil {
                 SetupView(first: true)
             } else if model.needSignIn {
@@ -653,6 +658,8 @@ struct ItemRow: View {
                         }
                     }
                 }
+                .accessibilityFocused($voHere)
+                .task(id: focusMe) { if focusMe { try? await Task.sleep(nanoseconds: 600_000_000); voHere = true } }
                 .rowActs(acts)
                 RowActButtons(acts: acts)
             }
@@ -678,7 +685,7 @@ struct ItemRow: View {
                 .accessibilityLabel(rowLabel + (playedNow == nil ? "" : OnlySound.words(isPlayed ? ", watched" : ", not watched", item.audioOnly)))
                 .accessibilityHint(isVideo && model.opensAbout("video") ? "Opens what it's about." : item.canResume ? "Plays from where you left off." : "Plays it.")
                 .accessibilityFocused($voHere)
-                .task { if focusMe { try? await Task.sleep(nanoseconds: 600_000_000); voHere = true } }
+                .task(id: focusMe) { if focusMe { try? await Task.sleep(nanoseconds: 600_000_000); voHere = true } }
                 .rowActs(acts)
                 RowActButtons(acts: acts)
             }
@@ -736,13 +743,34 @@ struct ItemListView: View {
     }
 
     private var sortable: Bool { ListView.applies(kind) }
+    @State private var jump: String?                // the title a letter went to (VoiceOver goes on from it)
+    private var az: Az? { sortable && view.sort == "title" ? Az(items.map { $0.az }) : nil }
 
     var body: some View {
+        ScrollViewReader { proxy in list(proxy) }
+    }
+
+    private func go(_ c: String, _ az: Az, _ proxy: ScrollViewProxy) {
+        guard let i = az.first[c], i < items.count else { return }
+        let id = items[i].id
+        jump = nil
+        proxy.scrollTo(id, anchor: .top)
+        Task { try? await Task.sleep(nanoseconds: 300_000_000); proxy.scrollTo(id, anchor: .top); jump = id }
+    }
+
+    private func list(_ proxy: ScrollViewProxy) -> some View {
         List {
             if sortable {
                 Section {
                     Button(view.summary) { showSort = true }
                         .accessibilityHint("Opens sort by and the filters.")
+                    if let az = az {
+                        Menu("Jump to a letter") {
+                            ForEach(az.letters, id: \.self) { c in
+                                Button(az.said(c)) { go(c, az, proxy) }
+                            }
+                        }
+                    }
                 }
             }
             // an opened show (its seasons) or season (its episodes): Delete is here, not on the lists
@@ -758,11 +786,15 @@ struct ItemListView: View {
                     Text(sortable && view.filtersOn > 0 ? "Nothing matches these filters." : empty)
                 }
                 ForEach(items) { item in
-                    ItemRow(item: item, focusMe: item.id == focus)
+                    ItemRow(item: item, focusMe: item.id == focus || item.id == jump)
                 }
             }
         }
         .navigationTitle(items.isEmpty ? title : "\(title) (\(items.count))")
+        #if DEBUG
+        // (the test pictures: a letter pressed by itself)
+        .onChange(of: items) { _ in if let c = ProcessInfo.processInfo.environment["SHOT_LETTER"], let az = az { Task { try? await Task.sleep(nanoseconds: 2_000_000_000); go(c, az, proxy) } } }
+        #endif
         .homeBar()
         // once when it opens; back from a deeper list it's only fetched again after 5 minutes (or pull to refresh)
         .task { if loadedAt.map({ Date().timeIntervalSince($0) > 300 }) ?? true { await load() } }
@@ -1237,6 +1269,8 @@ struct NowPlayingView: View {
             }
             Button("Stop") { phone.stop() }
         }
+        // (a movie's or episode's sound: another of its sound tracks; a downloaded one has only its own)
+        if let id = phone.currentItemID, phone.active, Offline.shared.ready(id, "audio") == nil { TrackRows(id: id, subtitles: false) }
     }
 
     @ViewBuilder private var tvControls: some View {
@@ -1253,6 +1287,7 @@ struct NowPlayingView: View {
             }
             Button("Stop") { model.tv("stop") }
         }
+        if !model.isCast, s?.playing == true, let id = s?.itemID, !id.isEmpty { TrackRows(id: id) }
         Section {
             Button("Volume down") { model.tv("voldown") }
             Button("Volume up") { model.tv("volup") }

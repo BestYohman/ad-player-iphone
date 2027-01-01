@@ -60,9 +60,11 @@ struct Card: Decodable, Identifiable, Hashable {
     /// "New with audio description": a show's new episodes as one - how many, and from when they're counted.
     var count: Int? = nil
     var since: Double? = nil
+    /// The letter it's under in a list by title ("The Matrix": M; a number: #).
+    var az: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, type, label, name, poster, thumb, backdrop, pct, resume, length, count, since
+        case id, type, label, name, poster, thumb, backdrop, pct, resume, length, count, since, az
         case hasAD = "has_ad"
         case seriesName = "series_name"
     }
@@ -103,8 +105,12 @@ struct VideoPrepare: Decodable {
     let resumeTicks: Double?
     let hasNext: Bool?
     let aidx: Int?
+    /// The subtitles it was asked with (-1: none), and where their words are (none when they're drawn into the picture).
+    var sidx: Int? = nil
+    var subVtt: String? = nil
     enum CodingKeys: String, CodingKey {
-        case tok, url, title, aidx
+        case tok, url, title, aidx, sidx
+        case subVtt = "sub_vtt"
         case runtimeTicks = "runtime_ticks"
         case resumeTicks = "resume_ticks"
         case hasNext = "has_next"
@@ -112,8 +118,60 @@ struct VideoPrepare: Decodable {
 }
 
 struct TrackList: Decodable {
-    struct Track: Decodable, Hashable { let index: Int?; let label: String; let ad: Bool? }
+    /// text: subtitles that are words (shown by this app; picture ones are drawn into the video by the PC).
+    struct Track: Decodable, Hashable { let index: Int?; let label: String; var ad: Bool? = nil; var text: Bool? = nil }
     let audio: [Track]
+    var subs: [Track]? = nil
+    var src: String? = nil
+    var adIndex: Int? = nil
+    var mainIndex: Int? = nil
+    var startIndex: Int? = nil
+    enum CodingKeys: String, CodingKey {
+        case audio, subs, src
+        case adIndex = "ad_index"
+        case mainIndex = "main_index"
+        case startIndex = "start_index"
+    }
+    /// The sound track it starts with when none was picked for it: by this person's settings, as the PC says.
+    var start: Int? { startIndex ?? adIndex ?? mainIndex }
+}
+
+/// The sound track and subtitles picked for a title on this iPhone.
+enum TrackPick {
+    static func get(_ id: String) -> (a: Int?, s: Int?) {
+        let p = (UserDefaults.standard.string(forKey: "trk_" + id) ?? "").components(separatedBy: ",")
+        return (p.first.flatMap { Int($0) }, p.count > 1 ? Int(p[1]) : nil)
+    }
+    /// (nil: as it was)
+    static func set(_ id: String, a: Int? = nil, s: Int? = nil) {
+        let old = get(id)
+        UserDefaults.standard.set([a ?? old.a, s ?? old.s].map { $0.map(String.init) ?? "" }.joined(separator: ","), forKey: "trk_" + id)
+    }
+}
+
+/// One line of subtitles: from when to when, and its words.
+struct SubCue {
+    let from: Double, to: Double, text: String
+
+    private static func time(_ s: String) -> Double? {
+        let p = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".").components(separatedBy: ":").compactMap { Double($0) }
+        return p.isEmpty ? nil : p.reduce(0) { $0 * 60 + $1 }
+    }
+
+    static func parse(_ s: String) -> [SubCue] {
+        var out: [SubCue] = []
+        for block in s.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n") {
+            let lines = block.components(separatedBy: "\n")
+            guard let i = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
+            let p = lines[i].components(separatedBy: "-->")
+            guard p.count == 2, let a = time(p[0]), let b = time(p[1].trimmingCharacters(in: .whitespaces).components(separatedBy: " ")[0]) else { continue }
+            var t = lines[(i + 1)...].joined(separator: "\n").replacingOccurrences(of: "<[^>]+>|\\{[^}]*\\}", with: "", options: .regularExpression)
+            for (k, v) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")] { t = t.replacingOccurrences(of: k, with: v) }
+            t = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { out.append(SubCue(from: a, to: b, text: t)) }
+        }
+        return out.sorted { $0.from < $1.from }
+    }
 }
 
 /// The video (Emby's stream, passed through the PC, with the sound track she picked - audio description first).
@@ -128,7 +186,12 @@ final class VideoModel: ObservableObject {
     weak var model: AppModel?
     private(set) var tok = ""
     private(set) var item: Item?
-    private(set) var aidx: Int?
+    @Published private(set) var aidx: Int?
+    @Published private(set) var sidx = -1
+    /// The subtitles' words to show now.
+    @Published private(set) var subLine = ""
+    private var cues: [SubCue] = []
+    private var subTask: Task<Void, Never>?
     private(set) var runtime: Double = 0
     private var hasNext = false
     private var saveTask: Task<Void, Never>?
@@ -143,6 +206,10 @@ final class VideoModel: ObservableObject {
 
     init() {
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible     // the description goes on with the screen locked
+        player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 5), queue: .main) { [weak self] t in
+            let at = t.seconds
+            Task { @MainActor in self?.showSub(at) }
+        }
         statusObs = player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
             let paused = p.timeControlStatus == .paused
             Task { @MainActor in
@@ -158,10 +225,46 @@ final class VideoModel: ObservableObject {
     func restartHere() {
         // (playing together: from the next video - starting again here would leave the room)
         guard let it = item, active, model?.together.active != true else { return }
-        start(it, resume: false, aidx: aidx, at: player.currentTime().seconds)
+        start(it, resume: false, aidx: aidx, sidx: sidx, at: player.currentTime().seconds)
     }
 
-    func start(_ it: Item, resume: Bool, aidx a: Int? = nil, at: Double? = nil, show: Bool = true) {
+    private func showSub(_ at: Double) {
+        let l = cues.isEmpty ? "" : cues.filter { $0.from <= at && at < $0.to }.map { $0.text }.joined(separator: "\n")
+        if l != subLine { subLine = l }
+    }
+
+    /// The words of the subtitles at this address (nil: none shown).
+    private func loadSubs(_ path: String?) {
+        subTask?.cancel()
+        cues = []; subLine = ""
+        guard let p = path, !p.isEmpty, let url = model?.api?.media(p) else { return }
+        subTask = Task { [weak self] in
+            var r = URLRequest(url: url)
+            r.httpShouldHandleCookies = false
+            if !API.token.isEmpty { r.setValue(API.token, forHTTPHeaderField: "X-ADP-Token") }
+            guard let d = try? await API.session.data(for: r).0, !Task.isCancelled else { return }
+            self?.cues = SubCue.parse(String(decoding: d, as: UTF8.self))
+        }
+    }
+
+    /// Another sound track, or other subtitles (-1: none), while it plays; kept for this title. Subtitles that are words
+    /// change at once; anything else starts it again from the same place.
+    func pick(audio a: Int? = nil, subs s: Int? = nil, of t: TrackList) {
+        guard let it = item else { return }
+        TrackPick.set(it.id, a: a, s: s)
+        let (na, ns) = (a ?? aidx, s ?? sidx)
+        if na == aidx && ns == sidx { return }
+        let words = { (i: Int) -> Bool in i < 0 || (t.subs ?? []).first { $0.index == i }?.text != false }
+        if na == aidx && words(ns) && words(sidx) {
+            sidx = ns
+            loadSubs(ns < 0 ? nil : "/api/play/v/\(tok)/\(t.src ?? "")/Subtitles/\(ns)/Stream.vtt")
+            model?.say(ns < 0 ? "Subtitles off." : "Subtitles on.")
+            return
+        }
+        start(it, resume: false, aidx: na, sidx: ns, at: player.currentTime().seconds + 3)
+    }
+
+    func start(_ it: Item, resume: Bool, aidx a0: Int? = nil, sidx s0: Int? = nil, at: Double? = nil, show: Bool = true) {
         guard let api = model?.api else { return }
         model?.phone.stop(saving: true, quiet: true, notify: false)
         model?.book.stop(saving: true, quiet: true, notify: false)
@@ -173,6 +276,9 @@ final class VideoModel: ObservableObject {
             do {
                 var f = ["item": it.id]
                 Quality.add(to: &f)
+                let was = TrackPick.get(it.id)               // (what was picked for this title)
+                let a = a0 ?? was.a
+                if let s = s0 ?? was.s, s >= 0 { f["sidx"] = String(s) }
                 if let a = a { f["aidx"] = String(a) } else { f["aidx"] = "-5" }        // by her settings: audio description or not, her language
                 // (which app this is, for the PC's log of how each player's video is timed)
                 f["app"] = "iPhone " + ((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "")
@@ -180,7 +286,8 @@ final class VideoModel: ObservableObject {
                 guard g == self.gen else { if r.tok != self.tok { self.stopStream(r.tok) }; return }
                 guard let url = api.media(r.url) else { return }
                 if !self.tok.isEmpty && self.tok != r.tok { self.stopStream(self.tok) }
-                self.tok = r.tok; self.item = it; self.aidx = r.aidx
+                self.tok = r.tok; self.item = it; self.aidx = r.aidx; self.sidx = r.sidx ?? -1
+                self.loadSubs(r.subVtt)
                 self.title = r.title ?? it.label
                 self.runtime = (r.runtimeTicks ?? 0) / 10_000_000
                 self.hasNext = r.hasNext ?? false
@@ -215,7 +322,8 @@ final class VideoModel: ObservableObject {
 
     func switchAudio(_ index: Int) {
         guard let it = item else { return }
-        start(it, resume: false, aidx: index, at: player.currentTime().seconds + 3)
+        TrackPick.set(it.id, a: index)
+        start(it, resume: false, aidx: index, sidx: sidx, at: player.currentTime().seconds + 3)
     }
 
     func stop(saving: Bool = true) {
@@ -225,7 +333,8 @@ final class VideoModel: ObservableObject {
         player.pause()
         player.replaceCurrentItem(with: nil)
         if !tok.isEmpty { stopStream(tok) }
-        tok = ""; active = false; shown = false; stats = false; item = nil
+        tok = ""; active = false; shown = false; stats = false; item = nil; aidx = nil; sidx = -1
+        loadSubs(nil)
         model?.soundIdle()                     // (the sound session is let go when nothing else plays)
     }
 
