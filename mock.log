@@ -1,0 +1,212 @@
+mock: "POST /api/play/sight HTTP/1.1" 200 -
+mock: "GET /api/play/list?sort=title&kind=movies HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_run/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_glad/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/list?sort=title&kind=movies HTTP/1.1" 200 -
+mock: "GET /api/play/together/list?cid=i99350cb7a1a54c37 HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_glad/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_run/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_run/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_run/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_glad/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_glad/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=m_magic HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/partners?key=m_magic&kind=movie HTTP/1.1" 200 -
+mock: "GET /api/play/img/p4/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "POST /api/play/video/prepare HTTP/1.1" 200 -
+mock: "GET /media/sub.vtt HTTP/1.1" 200 -
+mock: "GET /api/play/tracks?id=m_magic HTTP/1.1" 200 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "GET /api/play/info?id=m_magic HTTP/1.1" 200 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "POST /api/play/listen/save HTTP/1.1" 200 -
+mock: "POST /api/play/listen/save HTTP/1.1" 200 -
+mock: "POST /api/play/video/stop HTTP/1.1" 200 -
+mock: "POST /api/play/sight HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=m_magic HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=movie&key=m_magic HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "POST /api/play/video/prepare HTTP/1.1" 200 -
+mock: "GET /media/sub.vtt HTTP/1.1" 200 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "GET /api/play/info?id=m_magic HTTP/1.1" 200 -
+mock: "GET /api/play/tracks?id=m_magic HTTP/1.1" 200 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "POST /api/play/sight HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 53129)
+mock: "GET /api/play/list?sort=title&desc=0&kind=movies&device=__local HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+Traceback (most recent call last):
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 766, in __init__
+    self.handle()
+    ~~~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/http/server.py", line 500, in handle
+    self.handle_one_request()
+    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/http/server.py", line 488, in handle_one_request
+    method()
+    ~~~~~~^^
+  File "/Users/runner/work/ad-player-iphone/ad-player-iphone/.github/screens/mock.py", line 206, in do_GET
+    self.send(200, json.dumps(r).encode(), "application/json")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/ad-player-iphone/ad-player-iphone/.github/screens/mock.py", line 177, in send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+BrokenPipeError: [Errno 32] Broken pipe
+----------------------------------------
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/list?desc=0&kind=movies&sort=title&device=__local HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=m_magic HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/partners?key=m_magic&kind=movie HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p4/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "POST /api/play/video/prepare HTTP/1.1" 200 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "GET /media/sub.vtt HTTP/1.1" 200 -
+mock: "GET /api/play/tracks?id=m_magic HTTP/1.1" 200 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "GET /api/play/info?id=m_magic HTTP/1.1" 200 -
+mock: "GET /media/test.mp4 HTTP/1.1" 206 -
+mock: "POST /api/play/sight HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=m_magic HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=movie&key=m_magic HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p4/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=s_chase HTTP/1.1" 200 -
+mock: "GET /api/play/list?kind=episodes&parent=se1 HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners?key=s_chase&kind=series HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/s_chase/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p4/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=e1 HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=series&key=s_chase HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/e1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=m_west HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=movie&key=m_west HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=s_chase HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/list?parent=se1&kind=episodes HTTP/1.1" 200 -
+mock: "GET /api/play/img/s_chase/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p4/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=series&key=s_chase HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "POST /api/play/sight HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=m_magic HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/partners?key=m_magic&kind=movie HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_magic/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=s_chase HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/list?kind=episodes&parent=se1 HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=series&key=s_chase HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/s_chase/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=e1 HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=series&key=s_chase HTTP/1.1" 200 -
+mock: "GET /api/play/img/e1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=m_west HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=movie&key=m_west HTTP/1.1" 200 -
+mock: "GET /api/play/img/m_west/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/info?id=s_chase HTTP/1.1" 200 -
+mock: "GET /api/play/me HTTP/1.1" 200 -
+mock: "GET /api/play/partners HTTP/1.1" 200 -
+mock: "GET /api/play/list?parent=se1&kind=episodes HTTP/1.1" 200 -
+mock: "GET /api/play/img/s_chase/Backdrop HTTP/1.1" 200 -
+mock: "GET /api/play/img/p1/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/img/p2/Primary HTTP/1.1" 200 -
+mock: "GET /api/play/partners?kind=series&key=s_chase HTTP/1.1" 200 -

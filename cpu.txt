@@ -1,0 +1,10 @@
+full m_magic cpu   0.0 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+full s_chase cpu   0.2 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+full e1 cpu   0.0 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+full m_west cpu   0.0 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+full s_chase cpu   0.0 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+low m_magic cpu   0.0 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+low s_chase cpu   0.0 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+low e1 cpu   0.0 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+low m_west cpu   0.0 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
+low s_chase cpu   0.1 /Users/runner/Library/Developer/CoreSimulator/Devices/84580152-07FE-46A4-9F6A-F9B165C1FE69/data/Containers/Bundle/Application/AADDA9EA-6786-412E-9E70-58D9D7E980B0/ADPlayer.app/ADPlayer
